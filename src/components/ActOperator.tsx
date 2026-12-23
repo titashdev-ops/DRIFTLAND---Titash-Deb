@@ -201,15 +201,6 @@ export function ActOperator({
       aria-labelledby="heading-operator"
       className="relative z-10 pt-24 pb-24 sm:pt-28 sm:pb-32"
     >
-      {/* Hidden Wisp 1 echo at the Act 0/I horizon so visitors can always unlock 5/5 */}
-      <div className="pointer-events-none absolute right-6 top-20 z-20 sm:right-14 sm:top-24">
-        <WispOrb
-          wispId="wisp-act-0"
-          collected={collectedWisps.includes('wisp-act-0')}
-          onCollect={onCollectWisp}
-          className="pointer-events-auto"
-        />
-      </div>
       {/* Opening Dawn Horizon Frame */}
       <div className="mx-auto max-w-[1280px] px-5 sm:px-8">
         <div className="relative overflow-hidden rounded-[28px] bg-[#EAF2FF]/25 ring-1 ring-[#23283B]/8 md:bg-transparent md:ring-0">
@@ -244,11 +235,21 @@ export function ActOperator({
             <div className="max-w-xl rounded-3xl bg-[#FBFAF7]/0 p-0 md:bg-[#FBFAF7]/72 md:p-8 md:ring-1 md:ring-[#23283B]/8 lg:col-span-6">
               <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
                 <div>
-                  <MaskedReveal delay={0.08}>
-                    <p className="font-mono-label text-[11px] tracking-[0.16em] text-[#23283B]/68">
-                      Act I · 1,200 m
-                    </p>
-                  </MaskedReveal>
+                  <div className="flex items-center gap-3">
+                    <MaskedReveal delay={0.08}>
+                      <p className="font-mono-label text-[11px] tracking-[0.16em] text-[#23283B]/72">
+                        Act I · 1,200 m
+                      </p>
+                    </MaskedReveal>
+                    {/* Persistent Wisp 1 in Act I header so Vault stays 5/5 unlockable even when skipping preloader */}
+                    <div data-testid="operator-header-wisp">
+                      <WispOrb
+                        wispId="wisp-act-0"
+                        collected={collectedWisps.includes('wisp-act-0')}
+                        onCollect={onCollectWisp}
+                      />
+                    </div>
+                  </div>
 
                   <h1
                     id="heading-operator"
@@ -350,7 +351,7 @@ export function ActOperator({
               </MaskedReveal>
             </h2>
             <MaskedReveal delay={0.1} className="mt-4">
-              <p className="text-sm leading-relaxed text-[#23283B]/68">
+              <p className="text-sm leading-relaxed text-[#23283B]/72">
                 Mahatma Gandhi University · Firstsource · Concentrix · Autodesk desk · Independent
               </p>
             </MaskedReveal>
@@ -405,7 +406,7 @@ export function ActOperator({
                 >
                   <div className="relative flex h-full flex-col justify-between rounded-2xl bg-[#FBFAF7]/82 px-6 py-5 ring-1 ring-[#23283B]/8 transition-shadow duration-200 hover:bg-[#FBFAF7] hover:shadow-sm">
                     <div className="flex items-center justify-between gap-4">
-                      <span className="font-mono-label text-[12px] tracking-[0.04em] text-[#23283B]/68">
+                      <span className="font-mono-label text-[12px] tracking-[0.04em] text-[#23283B]/72">
                         {wp.period}
                       </span>
                       <span className="flex items-center gap-2 font-mono-label text-[11px] text-[#23283B]/72">

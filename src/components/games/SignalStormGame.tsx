@@ -358,6 +358,7 @@ export function SignalStormGame({
         if (key === 'escape') {
           event.preventDefault();
           event.stopPropagation();
+          event.stopImmediatePropagation();
           phaseRef.current = 'idle';
           setPhase('idle');
           planesRef.current = [];
@@ -369,18 +370,24 @@ export function SignalStormGame({
         }
         if (key === '1' || key === 'a' || key === 'arrowleft') {
           event.preventDefault();
+          event.stopPropagation();
+          event.stopImmediatePropagation();
           routeActivePlane('SOLVE');
         } else if (key === '2' || key === 's' || key === 'arrowdown') {
           event.preventDefault();
+          event.stopPropagation();
+          event.stopImmediatePropagation();
           routeActivePlane('NORMALIZE');
         } else if (key === '3' || key === 'd' || key === 'arrowright') {
           event.preventDefault();
+          event.stopPropagation();
+          event.stopImmediatePropagation();
           routeActivePlane('ESCALATE');
         }
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [routeActivePlane]);
 
   // 60fps canvas + hardware-accelerated plane motion loop (no per-frame React reconciles)
@@ -821,7 +828,7 @@ export function SignalStormGame({
                   }`}
                 >
                   {toast.label}
-                  {toast.sublabel && <span className="opacity-75">· {toast.sublabel}</span>}
+                  {toast.sublabel && <span className="opacity-85">· {toast.sublabel}</span>}
                 </span>
               </motion.div>
             ))}
@@ -950,7 +957,7 @@ export function SignalStormGame({
                 <span className="font-mono-label text-[11px] font-bold tracking-[0.06em] sm:text-xs">
                   {gate.label}
                 </span>
-                <span className="font-mono-label mt-0.5 text-[9px] text-[#23283B]/68">
+                <span className="font-mono-label mt-0.5 text-[9px] text-[#23283B]/74">
                   {gate.keyHint}
                 </span>
               </motion.button>

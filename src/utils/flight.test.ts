@@ -16,6 +16,7 @@ import {
   isSoftwareRendererString,
   readBriefDraft,
   resolveActiveChapterIndex,
+  resolveTargetHash,
   shouldShowDescentPreloader,
   writeBriefDraft,
 } from './flight';
@@ -26,6 +27,8 @@ import {
   OFFERS,
   OFFERS_PRICING_LINE,
   OPERATOR_COPY_VERBATIM,
+  PRODUCTION_URL,
+  SITE_URL,
   TIMELINE_WAYPOINTS,
 } from '../data/world';
 import { BUILDER_ISLANDS } from '../data/builderIslands';
@@ -251,6 +254,15 @@ test('voice contract: verbatim hooks, zero ban-list words, zero Decision/Outcome
   const banList = /\b(leverage|seamless|elevate|unlock|unlocked|journey|world-class|cutting-edge|in today's|dreamworld|archipelago)\b/i;
   assert.equal(banList.test(allCopy), false);
   assert.equal(allCopy.includes('!'), false);
+});
+
+test('PRODUCTION_URL placeholder and resolveTargetHash keep SEO and hash sync aligned', () => {
+  assert.equal(SITE_URL, PRODUCTION_URL);
+  assert.equal(PRODUCTION_URL.startsWith('https://'), true);
+  assert.equal(resolveTargetHash('operator', 'busfactor'), 'operator');
+  assert.equal(resolveTargetHash('builder', 'physio-suite'), 'physio-suite');
+  assert.equal(resolveTargetHash('builder', null), 'builder');
+  assert.equal(resolveTargetHash('credits', 'busfactor'), 'credits');
 });
 
 

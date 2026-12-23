@@ -149,7 +149,7 @@ export function DescentPreloader({
       data-motion-tier="scenic"
       style={{
         opacity: closing ? 0 : 1,
-        transition: `opacity ${prefersReducedMotion ? 250 : 350}ms var(--ease-scenic)`,
+        transition: 'opacity 200ms var(--ease-scenic)',
         background:
           'linear-gradient(180deg, #EAF2FF 0%, #F6E7F2 56%, #FFE9D6 100%)',
       }}

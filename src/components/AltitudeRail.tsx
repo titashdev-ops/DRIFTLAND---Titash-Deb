@@ -188,13 +188,13 @@ export function AltitudeRail({
       <nav
         aria-label="Chapter altitude markers"
         data-testid="altitude-rail-mobile"
-        className={`fixed inset-x-0 bottom-0 z-30 flex h-12 items-center justify-between border-t px-3 transition-colors md:hidden ${
+        className={`fixed inset-x-0 bottom-0 z-30 flex min-h-[52px] items-center justify-between border-t px-1.5 transition-colors md:hidden ${
           lucidMode
             ? 'border-[#EAF2FF]/16 bg-[#141A33]/94'
             : 'border-[#23283B]/10 bg-[#FBFAF7]/94'
         }`}
       >
-        <div className="flex items-center gap-0.5">
+        <div className="flex items-center">
           {chapters.map((chapter) => {
             const isActive = chapter.id === activeChapterId;
             return (
@@ -204,7 +204,7 @@ export function AltitudeRail({
                 onClick={() => onSelectChapter(chapter.id)}
                 aria-label={`Jump to ${chapter.actLabel}: ${chapter.title}`}
                 aria-current={isActive ? 'true' : undefined}
-                className="flex h-9 w-8 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-[#23283B]"
+                className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-[#23283B]"
               >
                 <span
                   className={`block rounded-full transition-all duration-200 ${
@@ -223,42 +223,44 @@ export function AltitudeRail({
               type="button"
               onClick={onSelectVault}
               aria-label="Jump to Aurora Vault"
-              className="flex h-9 w-8 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-[#23283B]"
+              className="flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-[#23283B]"
             >
               <span className="block h-2.5 w-2.5 rounded-full bg-[#F5C86B] shadow-[0_0_8px_rgba(245,200,107,0.9)]" />
             </button>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1 pr-1.5">
           <button
             type="button"
             onClick={onToggleSound}
             aria-pressed={soundEnabled}
             aria-label={soundEnabled ? 'Mute ambient sound' : 'Enable ambient sound'}
             data-testid="sound-toggle-mobile"
-            className={`flex h-8 w-8 items-center justify-center rounded-full ring-1 ${
+            className={`flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-4px] focus-visible:outline-[#23283B] ${
               soundEnabled
                 ? lucidMode
-                  ? 'bg-[#7FD8BE] text-[#141A33] ring-[#7FD8BE]'
-                  : 'bg-[#23283B] text-[#FBFAF7] ring-[#23283B]'
+                  ? 'bg-[#7FD8BE] text-[#141A33] ring-1 ring-[#7FD8BE]'
+                  : 'bg-[#23283B] text-[#FBFAF7] ring-1 ring-[#23283B]'
                 : lucidMode
-                ? 'bg-transparent text-[#EAF2FF]/80 ring-[#EAF2FF]/25'
-                : 'bg-transparent text-[#23283B]/72 ring-[#23283B]/15'
+                ? 'bg-transparent text-[#EAF2FF]/80'
+                : 'bg-transparent text-[#23283B]/72'
             }`}
           >
             {soundEnabled ? (
-              <Volume2 className="h-3.5 w-3.5" aria-hidden="true" />
+              <Volume2 className="h-4 w-4" aria-hidden="true" />
             ) : (
-              <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />
+              <VolumeX className="h-4 w-4" aria-hidden="true" />
             )}
           </button>
           <span
+            aria-label={`Lumen ${safeLumen} of 100`}
             className={`font-mono-label whitespace-nowrap text-[11px] ${
               lucidMode ? 'text-[#EAF2FF]/88' : 'text-[#23283B]/80'
             }`}
           >
-            Lumen {safeLumen}/100
+            <span className="hidden min-[430px]:inline">Lumen </span>
+            {safeLumen}/100
           </span>
         </div>
       </nav>

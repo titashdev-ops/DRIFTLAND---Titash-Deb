@@ -8,6 +8,7 @@ import {
 import {
   computeScrollProgress,
   resolveActiveChapterIndex,
+  resolveTargetHash,
   shouldShowDescentPreloader,
 } from './utils/flight';
 import { DreamCanvas } from './components/DreamCanvas';
@@ -49,7 +50,9 @@ import {
 } from './utils/motionSystem';
 
 const LazyVercelAnalytics = lazy(() =>
-  import('@vercel/analytics/react').then((m) => ({ default: m.Analytics }))
+  import('./components/VercelAnalyticsBridge').then((m) => ({
+    default: m.VercelAnalyticsBridge,
+  }))
 );
 const ActBuilderIslands = lazy(() =>
   import('./components/ActBuilderIslands').then((m) => ({
@@ -162,6 +165,11 @@ export default function App() {
   const scrollVelocityRef = useRef<number>(0);
   const hoveredIslandRef = useRef<number>(-1);
   const mainContainerRef = useRef<HTMLDivElement | null>(null);
+  const initialHashRef = useRef<string>(
+    typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '') : ''
+  );
+  const hashReadyRef = useRef<boolean>(!initialHashRef.current);
+  const prevSyncedHashRef = useRef<string | null>(null);
 
   // Sync DOM scroll position as the single source of truth for Altitude rail, active chapter & 3D island highlight
   const syncScrollMetrics = useCallback(() => {
@@ -387,11 +395,73 @@ export default function App() {
     };
   }, [syncScrollMetrics]);
 
-  // Expose lightweight world state attributes for CSS theming & track act_view funnel events
+  // On initial load, scroll to hash target if present (waiting briefly for lazy acts)
+  useEffect(() => {
+    const rawHash = initialHashRef.current;
+    if (!rawHash) {
+      hashReadyRef.current = true;
+      return;
+    }
+
+    let attempts = 0;
+    let cancelled = false;
+    let timerId = 0;
+
+    const tryScrollToHash = () => {
+      if (cancelled) return;
+      attempts += 1;
+      const target = document.getElementById(rawHash);
+      const lazyHydrated =
+        rawHash === 'operator' || Boolean(document.getElementById('busfactor'));
+      if (target && (lazyHydrated || attempts >= 20)) {
+        const headerOffset = rawHash === 'operator' ? 0 : 68;
+        const top = Math.max(
+          0,
+          target.getBoundingClientRect().top + window.scrollY - headerOffset
+        );
+        window.scrollTo({ top, behavior: 'auto' });
+        syncScrollMetrics();
+        prevSyncedHashRef.current = rawHash;
+        hashReadyRef.current = true;
+        return;
+      }
+      if (attempts >= 40) {
+        hashReadyRef.current = true;
+        return;
+      }
+      timerId = window.setTimeout(tryScrollToHash, 50);
+    };
+
+    timerId = window.setTimeout(tryScrollToHash, 20);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timerId);
+    };
+  }, [syncScrollMetrics]);
+
+  // Expose world state attributes, track act_view funnel events, and sync location.hash via replaceState
   useEffect(() => {
     document.body.dataset.chapter = activeChapterId;
     trackFunnelEvent('act_view', { act: activeChapterId });
   }, [activeChapterId]);
+
+  useEffect(() => {
+    if (!hashReadyRef.current || typeof window === 'undefined') {
+      return;
+    }
+    const targetHash = resolveTargetHash(
+      activeChapterId,
+      BUILDER_ISLANDS[activeIslandIndex]?.id
+    );
+    if (prevSyncedHashRef.current === null) {
+      prevSyncedHashRef.current = targetHash;
+      return;
+    }
+    if (prevSyncedHashRef.current !== targetHash) {
+      prevSyncedHashRef.current = targetHash;
+      window.history.replaceState(null, '', `#${targetHash}`);
+    }
+  }, [activeChapterId, activeIslandIndex]);
 
   useEffect(() => {
     document.body.dataset.lucid = lucidMode ? 'true' : 'false';
@@ -480,6 +550,10 @@ export default function App() {
     if (!target) {
       return;
     }
+    if (typeof window !== 'undefined') {
+      prevSyncedHashRef.current = id;
+      window.history.replaceState(null, '', `#${id}`);
+    }
     const headerOffset = 64;
     if (lenisRef.current) {
       lenisRef.current.scrollTo(target, { offset: -headerOffset });
@@ -493,6 +567,10 @@ export default function App() {
     const target = document.getElementById(id);
     if (!target) {
       return;
+    }
+    if (typeof window !== 'undefined') {
+      prevSyncedHashRef.current = id;
+      window.history.replaceState(null, '', `#${id}`);
     }
     const headerOffset = 72;
     if (lenisRef.current) {
@@ -516,6 +594,10 @@ export default function App() {
   const handleScrollToOffers = useCallback(() => {
     const target = document.getElementById('offers');
     if (!target) return;
+    if (typeof window !== 'undefined') {
+      prevSyncedHashRef.current = 'offers';
+      window.history.replaceState(null, '', '#offers');
+    }
     const headerOffset = 64;
     if (lenisRef.current) {
       lenisRef.current.scrollTo(target, { offset: -headerOffset });
@@ -796,13 +878,9 @@ export default function App() {
           </Suspense>
         )}
 
-        {(typeof window !== 'undefined' &&
-          (window.location.hostname.endsWith('.vercel.app') ||
-            import.meta.env.VITE_VERCEL_ANALYTICS === '1')) && (
-          <Suspense fallback={null}>
-            <LazyVercelAnalytics />
-          </Suspense>
-        )}
+        <Suspense fallback={null}>
+          <LazyVercelAnalytics />
+        </Suspense>
     </div>
   );
 }

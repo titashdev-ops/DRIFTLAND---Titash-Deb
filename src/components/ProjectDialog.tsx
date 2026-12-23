@@ -186,7 +186,7 @@ export function ProjectDialog({ open, preselectedOffer, onClose }: ProjectDialog
         >
           {/* Optional selected offer tag */}
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#EAF2FF]/65 px-3.5 py-2.5 ring-1 ring-[#23283B]/8">
-            <label htmlFor="brief-offer" className="font-mono-label text-[10px] tracking-[0.12em] text-[#23283B]/68">
+            <label htmlFor="brief-offer" className="font-mono-label text-[10px] tracking-[0.12em] text-[#23283B]/72">
               Engagement
             </label>
             <select
@@ -262,7 +262,7 @@ export function ProjectDialog({ open, preselectedOffer, onClose }: ProjectDialog
           {/* Always-visible copyable summary + no-mail-client fallback */}
           <div className="rounded-2xl bg-[#F6E7F2]/45 p-4 ring-1 ring-[#23283B]/10">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-mono-label text-[10px] tracking-[0.12em] text-[#23283B]/65">
+              <span className="font-mono-label text-[10px] tracking-[0.12em] text-[#23283B]/72">
                 Copyable summary
               </span>
               <button

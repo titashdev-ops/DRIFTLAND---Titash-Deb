@@ -2,5 +2,5 @@
   "name": "DRIFTLANDS — Titash Deb",
   "description": "The dawn-dream portfolio world of Titash Deb, an AI-native product builder.",
   "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "majorCapabilities": []
 }

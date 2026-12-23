@@ -109,7 +109,7 @@ export function AuroraVaultSection({ onStartProject, onNavigate }: AuroraVaultSe
                     {item.value}
                   </p>
                   <p className="mt-1.5 text-sm font-semibold text-[#23283B]">{item.label}</p>
-                  <p className="mt-1 text-xs leading-relaxed text-[#23283B]/66">{item.context}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-[#23283B]/72">{item.context}</p>
                 </div>
               ))}
             </div>
@@ -122,7 +122,7 @@ export function AuroraVaultSection({ onStartProject, onNavigate }: AuroraVaultSe
                   <span aria-hidden="true" className="text-[#23283B]/35">
                     ·
                   </span>
-                  <span className="font-mono-label text-[10px] tracking-[0.08em] text-[#23283B]/66">
+                  <span className="font-mono-label text-[10px] tracking-[0.08em] text-[#23283B]/72">
                     soon
                   </span>
                 </span>

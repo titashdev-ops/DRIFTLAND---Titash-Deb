@@ -301,3 +301,14 @@ export function getCameraPoseAtProgress(rawProgress: number): CameraPose {
   };
 }
 
+export function resolveTargetHash(
+  activeChapterId: string,
+  activeIslandId?: string | null
+): string {
+  if (activeChapterId === 'builder' && activeIslandId) {
+    return activeIslandId;
+  }
+  return activeChapterId;
+}
+
+

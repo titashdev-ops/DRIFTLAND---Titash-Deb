@@ -138,8 +138,8 @@ export const CHAPTERS: ChapterDefinition[] = [
   },
 ];
 
-export const SITE_URL =
-  'https://ais-pre-tpvjfztyrhkabdf24mmi3y-196158432583.asia-east1.run.app/';
+export const PRODUCTION_URL = 'https://driftlands.example.com/';
+export const SITE_URL = PRODUCTION_URL;
 
 export const CONTACT_LINKS = {
   email: 'titashdev@gmail.com',

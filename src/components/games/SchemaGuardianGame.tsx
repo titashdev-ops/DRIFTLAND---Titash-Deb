@@ -308,6 +308,7 @@ export function SchemaGuardianGame({
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
+        event.stopImmediatePropagation();
         phaseRef.current = 'idle';
         setPhase('idle');
         blobsRef.current = [];
@@ -319,19 +320,25 @@ export function SchemaGuardianGame({
       }
       if (event.key === 'ArrowLeft') {
         event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
         cycleFocus(-1);
       } else if (event.key === 'ArrowRight') {
         event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
         cycleFocus(1);
       } else if (event.key.toLowerCase() === 'x' || (event.key === ' ' && focusedIdRef.current !== null)) {
         event.preventDefault();
+        event.stopPropagation();
+        event.stopImmediatePropagation();
         if (focusedIdRef.current !== null) {
           interceptBlob(focusedIdRef.current);
         }
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    window.addEventListener('keydown', handleKeyDown, true);
+    return () => window.removeEventListener('keydown', handleKeyDown, true);
   }, [cycleFocus, interceptBlob]);
 
   // 60fps canvas + organic claim blob motion loop
