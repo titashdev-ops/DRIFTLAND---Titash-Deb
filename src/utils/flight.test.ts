@@ -85,10 +85,11 @@ test('mailto builder produces encoded URI with recipient, subject, and body', ()
 test('Act I verbatim copy and 10 chronological waypoints stay intact', () => {
   assert.equal(
     OPERATOR_COPY_VERBATIM,
-    "Economics degree, 2015. Then the unglamorous education: healthcare queues at Firstsource, financial-services disputes at Concentrix, and 220–250 enterprise cases a month on the Autodesk desk — licensing, access, escalations, documentation, a 24-hour clock. That desk taught me where systems actually break. Since September 2025 I build the systems myself: BusFactor.fyi, ClientOS, CareerOS, and this world. Same instinct as the support desk: make hidden work visible, then show the evidence."
+    "Economics degree, 2015. Then the unglamorous education: healthcare queues at Firstsource, financial-services disputes at Concentrix, and 220–250 enterprise cases a month on the Autodesk desk: licensing, access, escalations, documentation, a 24-hour clock. That desk taught me where systems actually break. Since September 2025 I build the systems myself: BusFactor.fyi, ClientOS, CareerOS, and this world. Same instinct as the support desk: make hidden work visible, then show the evidence."
   );
   assert.equal(TIMELINE_WAYPOINTS.length, 10);
   assert.equal(TIMELINE_WAYPOINTS[0].period, '2012–15');
+  assert.equal(TIMELINE_WAYPOINTS[5].label, 'Senior Consultant, CIEL HR Services (deputed to LTIMindtree, Autodesk engagement)');
   assert.equal(TIMELINE_WAYPOINTS[9].period, 'Sep 2026');
 });
 
@@ -206,7 +207,7 @@ test('Act IV drift-gallery and Offers catalog match requested copy with no raw p
   assert.equal(LAB_GALLERY_ITEMS[1].actionKind, 'vault');
   assert.equal(
     LAB_GALLERY_ITEMS[2].title,
-    'DRIFTLANDS itself — built with Google AI Studio, shipped via GitHub'
+    'DRIFTLANDS itself: built with Google AI Studio, shipped via GitHub'
   );
   assert.equal(LAB_FOOTNOTE, 'Predecessor portfolio: command-matrix, retired.');
 
@@ -254,6 +255,7 @@ test('voice contract: verbatim hooks, zero ban-list words, zero Decision/Outcome
   const banList = /\b(leverage|seamless|elevate|unlock|unlocked|journey|world-class|cutting-edge|in today's|dreamworld|archipelago)\b/i;
   assert.equal(banList.test(allCopy), false);
   assert.equal(allCopy.includes('!'), false);
+  assert.equal(allCopy.includes('—'), false);
 });
 
 test('PRODUCTION_URL placeholder and resolveTargetHash keep SEO and hash sync aligned', () => {

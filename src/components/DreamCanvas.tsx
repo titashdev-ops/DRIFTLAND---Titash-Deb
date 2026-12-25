@@ -48,10 +48,15 @@ interface DreamCanvasProps {
   highlightedIslandRef: React.MutableRefObject<number>;
   scrollVelocityRef?: React.MutableRefObject<number>;
   hoveredIslandRef?: React.MutableRefObject<number>;
+  inspectedIslandIndex?: number | null;
+  soundEnabled?: boolean;
+  activeBoundary?: string | null;
+  fogVeilActive?: boolean;
   scrollProgress: number;
   lucidMode?: boolean;
   activeChapterId?: string;
   showingPreloader?: boolean;
+  onModeChange?: (mode: DreamLayerMode) => void;
 }
 
 let cachedWebGLSupport: boolean | null = null;
@@ -104,10 +109,15 @@ export function DreamCanvas({
   highlightedIslandRef,
   scrollVelocityRef,
   hoveredIslandRef,
+  inspectedIslandIndex = null,
+  soundEnabled = false,
+  activeBoundary = null,
+  fogVeilActive = false,
   scrollProgress,
   lucidMode = false,
   activeChapterId = 'operator',
   showingPreloader = false,
+  onModeChange,
 }: DreamCanvasProps) {
   const [webglFailed, setWebglFailed] = useState(false);
   const [mode, setMode] = useState<DreamLayerMode>(() => readMode(false));
@@ -149,7 +159,8 @@ export function DreamCanvas({
 
   useEffect(() => {
     document.body.dataset.dreamMode = mode;
-  }, [mode]);
+    onModeChange?.(mode);
+  }, [mode, onModeChange]);
 
   return (
     <div
@@ -168,6 +179,9 @@ export function DreamCanvas({
               highlightedIslandRef={highlightedIslandRef}
               scrollVelocityRef={scrollVelocityRef}
               hoveredIslandRef={hoveredIslandRef}
+              inspectedIslandIndex={inspectedIslandIndex}
+              soundEnabled={soundEnabled}
+              activeBoundary={activeBoundary}
               lucidMode={lucidMode}
               activeChapterId={activeChapterId}
               showingPreloader={showingPreloader}
@@ -175,6 +189,19 @@ export function DreamCanvas({
             />
           </Suspense>
         </DreamErrorBoundary>
+      )}
+
+      {mode === 'webgl' && fogVeilActive && (
+        <div
+          key={activeBoundary ?? 'fog-veil'}
+          data-testid="act-fog-veil"
+          data-boundary={activeBoundary ?? ''}
+          className={`fog-veil-pass pointer-events-none fixed inset-0 z-20 ${
+            lucidMode
+              ? 'bg-[radial-gradient(circle_at_50%_46%,rgba(127,216,190,0.22)_0%,rgba(20,26,51,0.58)_62%,rgba(20,26,51,0.82)_100%)]'
+              : 'bg-[radial-gradient(circle_at_50%_46%,rgba(255,250,247,0.72)_0%,rgba(234,242,255,0.58)_55%,rgba(221,231,245,0.34)_100%)]'
+          }`}
+        />
       )}
 
       {mode === 'mobile-parallax' && (

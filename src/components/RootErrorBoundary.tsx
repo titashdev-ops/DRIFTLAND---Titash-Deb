@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { CONTACT_LINKS } from '../data/world';
+import { trackFunnelEvent } from '../utils/analytics';
 
 interface RootErrorBoundaryProps {
   children: ReactNode;
@@ -19,8 +20,11 @@ export class RootErrorBoundary extends Component<
     return { hasError: true };
   }
 
-  componentDidCatch(_error: Error, _info: ErrorInfo): void {
-    // Fallback renders cleanly without noisy production console spam
+  componentDidCatch(error: Error, _info: ErrorInfo): void {
+    trackFunnelEvent('error_boundary', {
+      component: 'RootErrorBoundary',
+      message: error.message.slice(0, 120),
+    });
   }
 
   render() {

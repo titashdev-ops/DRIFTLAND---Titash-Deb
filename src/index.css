@@ -1,5 +1,53 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: 'Sora';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/sora-400.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Sora';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/sora-600.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Unbounded';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/unbounded-600.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Unbounded';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/unbounded-700.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Space Mono';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/space-mono-400.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Space Mono';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/space-mono-700.woff2') format('woff2');
+}
+
 :root {
   --sky-top: #eaf2ff;
   --sky-mid: #f6e7f2;
@@ -318,68 +366,44 @@ body[data-lucid='true'] .drift-sky-veil {
     radial-gradient(72% 48% at 50% 88%, rgba(127, 216, 190, 0.14) 0%, rgba(20, 26, 51, 0) 78%);
 }
 
-body[data-lucid='true'] header {
+body[data-lucid='true'] [data-lucid-scope='header'] {
   background-color: rgba(20, 26, 51, 0.9);
   border-color: rgba(234, 242, 255, 0.14);
 }
 
-body[data-lucid='true'] header a,
-body[data-lucid='true'] header .font-display {
+body[data-lucid='true'] [data-lucid-scope='ink'] {
   color: #eaf2ff;
 }
 
-body[data-lucid='true'] #operator h2,
-body[data-lucid='true'] #operator h3,
-body[data-lucid='true'] #builder h2,
-body[data-lucid='true'] #systems h2,
-body[data-lucid='true'] #lab h2,
-body[data-lucid='true'] #offers h2,
-body[data-lucid='true'] #offers [data-testid='offers-pricing-line'],
-body[data-lucid='true'] #lab > div > div > div > p,
-body[data-lucid='true'] #lab [data-testid='lab-footnote'],
-body[data-lucid='true'] #lab > div > div:last-child button,
-body[data-lucid='true'] #offers > div > div > div > p,
-body[data-lucid='true'] #builder > div > div > p,
-body[data-lucid='true'] #systems > div > div > div > p,
-body[data-lucid='true'] #operator > div > div > div > p,
-body[data-lucid='true'] [data-testid='altitude-rail-desktop'] span {
-  color: #eaf2ff;
-}
-
-.lab-drift-scroll {
+[data-lucid-scope='scroll-track'] {
   scrollbar-width: thin;
   scrollbar-color: rgba(35, 40, 59, 0.22) transparent;
 }
 
-body[data-lucid='true'] .lab-drift-scroll {
+body[data-lucid='true'] [data-lucid-scope='scroll-track'] {
   scrollbar-color: rgba(234, 242, 255, 0.28) transparent;
 }
 
-.lab-drift-scroll::-webkit-scrollbar {
+[data-lucid-scope='scroll-track']::-webkit-scrollbar {
   height: 6px;
 }
 
-.lab-drift-scroll::-webkit-scrollbar-thumb {
+[data-lucid-scope='scroll-track']::-webkit-scrollbar-thumb {
   border-radius: 9999px;
   background-color: rgba(35, 40, 59, 0.2);
 }
 
-body[data-lucid='true'] .lab-drift-scroll::-webkit-scrollbar-thumb {
+body[data-lucid='true'] [data-lucid-scope='scroll-track']::-webkit-scrollbar-thumb {
   background-color: rgba(234, 242, 255, 0.26);
 }
 
-body[data-lucid='true'] .vault-card {
+body[data-lucid='true'] [data-lucid-scope='vault-card'] {
   box-shadow: 0 24px 70px -20px rgba(127, 216, 190, 0.35), 0 0 0 1px rgba(167, 139, 250, 0.45);
 }
 
-body[data-lucid='true'] #altitude-rail-mobile,
-body[data-lucid='true'] [data-testid='altitude-rail-mobile'] {
+body[data-lucid='true'] [data-lucid-scope='surface'] {
   background-color: rgba(20, 26, 51, 0.92);
   border-color: rgba(234, 242, 255, 0.14);
-  color: #eaf2ff;
-}
-
-body[data-lucid='true'] [data-testid='altitude-rail-mobile'] span {
   color: #eaf2ff;
 }
 
@@ -526,6 +550,27 @@ body[data-lucid='true'] [data-testid='altitude-rail-mobile'] span {
   filter: blur(0px);
 }
 
+/* 400ms Cloud-Corridor act boundary fog veil crossfade */
+@keyframes fog-veil-pass {
+  0% {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+  38% {
+    opacity: 0.72;
+    transform: scale(1.02);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.05);
+  }
+}
+
+.fog-veil-pass {
+  animation: fog-veil-pass 400ms var(--ease-scenic) forwards;
+  will-change: opacity, transform;
+}
+
 /* Full prefers-reduced-motion path: calm editorial opacity-only fades, no drift, no clip-path/skew/tilt */
 @media (prefers-reduced-motion: reduce) {
   .animate-drift-a,
@@ -542,7 +587,8 @@ body[data-lucid='true'] [data-testid='altitude-rail-mobile'] span {
   .descent-cloud-1,
   .descent-cloud-2,
   .descent-cloud-3,
-  .wisp-toast-enter {
+  .wisp-toast-enter,
+  .fog-veil-pass {
     animation: none !important;
     transform: none !important;
   }

@@ -36,6 +36,9 @@ export function MobileParallaxSky({ scrollProgress }: MobileParallaxSkyProps) {
         src={ISLAND_ASSETS.builder}
         alt=""
         referrerPolicy="no-referrer"
+        onError={(event) => {
+          event.currentTarget.style.display = 'none';
+        }}
         className="absolute -right-12 top-[24%] w-40 rounded-3xl opacity-22 mix-blend-multiply"
         style={{ transform: `translate3d(0, ${-p * 140}px, 0)` }}
       />
@@ -43,6 +46,9 @@ export function MobileParallaxSky({ scrollProgress }: MobileParallaxSkyProps) {
         src={ISLAND_ASSETS.systems}
         alt=""
         referrerPolicy="no-referrer"
+        onError={(event) => {
+          event.currentTarget.style.display = 'none';
+        }}
         className="absolute -left-12 top-[62%] w-44 rounded-3xl opacity-20 mix-blend-multiply"
         style={{ transform: `translate3d(0, ${-p * 190}px, 0)` }}
       />

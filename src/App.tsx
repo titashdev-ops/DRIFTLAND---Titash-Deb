@@ -10,19 +10,47 @@ import {
   resolveActiveChapterIndex,
   resolveTargetHash,
   shouldShowDescentPreloader,
+  type DreamLayerMode,
 } from './utils/flight';
+import { resolveActBoundaryTransition } from './utils/cinematics';
+import {
+  resolveNextActPrefetchTargets,
+  scheduleActPrefetch,
+  type ActChunkKey,
+} from './utils/prefetch';
 import { DreamCanvas } from './components/DreamCanvas';
 import { DescentPreloader } from './components/DescentPreloader';
 import { TopBar } from './components/TopBar';
 import { AltitudeRail } from './components/AltitudeRail';
 import { BUILDER_ISLANDS, type BuilderIslandId } from './data/builderIslands';
 import {
+  SCHEMA_GUARDIAN_BEST_KEY,
+  SIGNAL_STORM_BEST_KEY,
   markGameCompleted,
+  readBestScore,
   readLumenState,
   writeLumenState,
   type ArcadeGameId,
+  type GameCompletionMeta,
   type LumenCompletionState,
 } from './utils/gameMeta';
+import {
+  KONAMI_HINT_TOAST_MESSAGE,
+  awardAchievements,
+  getAchievementIdsForGameResult,
+  getAchievementIdsForWispCount,
+  readEarnedAchievements,
+  readFlightLog,
+  readKonamiHintShown,
+  recordLucidDiscovered,
+  recordVisitedAct,
+  shouldTriggerKonamiHint,
+  writeEarnedAchievements,
+  writeFlightLog,
+  writeKonamiHintShown,
+  type AchievementId,
+  type FlightLogState,
+} from './utils/progression';
 import {
   TOTAL_WISPS,
   WISPS,
@@ -54,33 +82,49 @@ const LazyVercelAnalytics = lazy(() =>
     default: m.VercelAnalyticsBridge,
   }))
 );
+const loadActBuilderIslands = () => import('./components/ActBuilderIslands');
+const loadActSystemsGames = () => import('./components/ActSystemsGames');
+const loadActLabGallery = () => import('./components/ActLabGallery');
+const loadOffersSection = () => import('./components/OffersSection');
+const loadCreditsSection = () => import('./components/CreditsSection');
+const loadAuroraVaultSection = () => import('./components/AuroraVaultSection');
+
+const ACT_CHUNK_LOADERS: Record<ActChunkKey, () => Promise<unknown>> = {
+  builder: loadActBuilderIslands,
+  systems: loadActSystemsGames,
+  lab: loadActLabGallery,
+  vault: loadAuroraVaultSection,
+  offers: loadOffersSection,
+  credits: loadCreditsSection,
+};
+
 const ActBuilderIslands = lazy(() =>
-  import('./components/ActBuilderIslands').then((m) => ({
+  loadActBuilderIslands().then((m) => ({
     default: m.ActBuilderIslands,
   }))
 );
 const ActSystemsGames = lazy(() =>
-  import('./components/ActSystemsGames').then((m) => ({
+  loadActSystemsGames().then((m) => ({
     default: m.ActSystemsGames,
   }))
 );
 const OffersSection = lazy(() =>
-  import('./components/OffersSection').then((m) => ({
+  loadOffersSection().then((m) => ({
     default: m.OffersSection,
   }))
 );
 const CreditsSection = lazy(() =>
-  import('./components/CreditsSection').then((m) => ({
+  loadCreditsSection().then((m) => ({
     default: m.CreditsSection,
   }))
 );
 const ActLabGallery = lazy(() =>
-  import('./components/ActLabGallery').then((m) => ({
+  loadActLabGallery().then((m) => ({
     default: m.ActLabGallery,
   }))
 );
 const AuroraVaultSection = lazy(() =>
-  import('./components/AuroraVaultSection').then((m) => ({
+  loadAuroraVaultSection().then((m) => ({
     default: m.AuroraVaultSection,
   }))
 );
@@ -141,9 +185,39 @@ export default function App() {
       return false;
     }
   });
+  const [earnedAchievements, setEarnedAchievements] = useState<AchievementId[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      return readEarnedAchievements(window.localStorage);
+    } catch {
+      return [];
+    }
+  });
+  const [flightLog, setFlightLog] = useState<FlightLogState>(() => {
+    if (typeof window === 'undefined') {
+      return { visitedActs: ['operator'], lucidDiscovered: false };
+    }
+    try {
+      return readFlightLog(window.localStorage);
+    } catch {
+      return { visitedActs: ['operator'], lucidDiscovered: false };
+    }
+  });
+  const [signalStormBest, setSignalStormBest] = useState<number>(() => {
+    if (typeof window === 'undefined') return 0;
+    return readBestScore(SIGNAL_STORM_BEST_KEY, window.localStorage);
+  });
+  const [schemaGuardianBest, setSchemaGuardianBest] = useState<number>(() => {
+    if (typeof window === 'undefined') return 0;
+    return readBestScore(SCHEMA_GUARDIAN_BEST_KEY, window.localStorage);
+  });
   const [soundEnabled, setSoundEnabled] = useState<boolean>(false);
   const [wispToast, setWispToast] = useState<ActiveWispToast | null>(null);
   const [rippleTrigger, setRippleTrigger] = useState<number>(0);
+  const [dreamMode, setDreamMode] = useState<DreamLayerMode>('static-sky');
+  const [inspectedIslandIndex, setInspectedIslandIndex] = useState<number | null>(null);
+  const [activeBoundary, setActiveBoundary] = useState<string | null>(null);
+  const [fogVeilActive, setFogVeilActive] = useState<boolean>(false);
 
   const vaultUnlocked = isVaultUnlocked(collectedWisps);
   const lumen = computeCombinedLumen({
@@ -154,9 +228,18 @@ export default function App() {
 
   const lumenStateRef = useRef<LumenCompletionState>(lumenState);
   const collectedWispsRef = useRef<WispId[]>(collectedWisps);
+  const earnedAchievementsRef = useRef<AchievementId[]>(earnedAchievements);
+  const flightLogRef = useRef<FlightLogState>(flightLog);
+  const lucidModeRef = useRef<boolean>(lucidMode);
+  const konamiHintShownRef = useRef<boolean>(
+    typeof window !== 'undefined' ? readKonamiHintShown(window.localStorage) : false
+  );
   const prevLumenRef = useRef<number>(lumen);
   const konamiIndexRef = useRef<number>(0);
   const toastTimerRef = useRef<number>(0);
+  const toastQueueRef = useRef<Array<{ title: string; message: string; badge?: string; durationMs?: number }>>([]);
+  const fogVeilTimerRef = useRef<number>(0);
+  const boundaryClearTimerRef = useRef<number>(0);
   const toastIdRef = useRef<number>(1);
   const lenisRef = useRef<Lenis | null>(null);
   const lastProgressRef = useRef<number>(0);
@@ -165,11 +248,15 @@ export default function App() {
   const scrollVelocityRef = useRef<number>(0);
   const hoveredIslandRef = useRef<number>(-1);
   const mainContainerRef = useRef<HTMLDivElement | null>(null);
+  const prevChapterForBoundaryRef = useRef<string>('operator');
+  const crossedBoundariesRef = useRef<Set<string>>(new Set());
   const initialHashRef = useRef<string>(
     typeof window !== 'undefined' ? window.location.hash.replace(/^#/, '') : ''
   );
   const hashReadyRef = useRef<boolean>(!initialHashRef.current);
   const prevSyncedHashRef = useRef<string | null>(null);
+  const prefetchedChunksRef = useRef<Set<ActChunkKey>>(new Set());
+  const dialogOpenerRef = useRef<HTMLElement | null>(null);
 
   // Sync DOM scroll position as the single source of truth for Altitude rail, active chapter & 3D island highlight
   const syncScrollMetrics = useCallback(() => {
@@ -439,11 +526,64 @@ export default function App() {
     };
   }, [syncScrollMetrics]);
 
-  // Expose world state attributes, track act_view funnel events, and sync location.hash via replaceState
+  // Expose world state attributes, Flight Log visited acts, track act_view funnel events, and trigger one-shot cloud-corridor boundary transitions
   useEffect(() => {
     document.body.dataset.chapter = activeChapterId;
     trackFunnelEvent('act_view', { act: activeChapterId });
-  }, [activeChapterId]);
+
+    const visitRes = recordVisitedAct(flightLogRef.current, activeChapterId);
+    if (visitRes.changed) {
+      flightLogRef.current = visitRes.nextState;
+      setFlightLog(visitRes.nextState);
+      try {
+        writeFlightLog(visitRes.nextState, window.localStorage);
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
+
+    const prevAct = prevChapterForBoundaryRef.current;
+    prevChapterForBoundaryRef.current = activeChapterId;
+
+    if (dreamMode === 'webgl') {
+      const res = resolveActBoundaryTransition(
+        prevAct,
+        activeChapterId,
+        crossedBoundariesRef.current
+      );
+      if (res.triggered && res.boundaryId) {
+        setActiveBoundary(res.boundaryId);
+        setFogVeilActive(true);
+        document.body.dataset.lastBoundary = res.boundaryId;
+        document.body.dataset.boundaryCount = String(crossedBoundariesRef.current.size);
+        window.clearTimeout(fogVeilTimerRef.current);
+        window.clearTimeout(boundaryClearTimerRef.current);
+        fogVeilTimerRef.current = window.setTimeout(() => {
+          setFogVeilActive(false);
+        }, 400);
+        boundaryClearTimerRef.current = window.setTimeout(() => {
+          setActiveBoundary(null);
+        }, 900);
+      }
+    }
+  }, [activeChapterId, dreamMode]);
+
+  // Speculatively prefetch next act chunks on idle time without blocking initial interaction
+  useEffect(() => {
+    const targets = resolveNextActPrefetchTargets(activeChapterId, vaultUnlocked);
+    return scheduleActPrefetch(targets, ACT_CHUNK_LOADERS, prefetchedChunksRef.current);
+  }, [activeChapterId, vaultUnlocked]);
+
+  useEffect(() => {
+    document.body.dataset.inspectedIsland =
+      inspectedIslandIndex === null ? '' : String(inspectedIslandIndex);
+  }, [inspectedIslandIndex]);
+
+  useEffect(() => {
+    if (dreamMode !== 'webgl' && inspectedIslandIndex !== null) {
+      setInspectedIslandIndex(null);
+    }
+  }, [dreamMode, inspectedIslandIndex]);
 
   useEffect(() => {
     if (!hashReadyRef.current || typeof window === 'undefined') {
@@ -463,7 +603,78 @@ export default function App() {
     }
   }, [activeChapterId, activeIslandIndex]);
 
+  const displayToastItem = useCallback(
+    (item: { title: string; message: string; badge?: string; durationMs?: number }) => {
+      window.clearTimeout(toastTimerRef.current);
+      const tid = toastIdRef.current++;
+      setWispToast({
+        id: tid,
+        title: item.title,
+        message: item.message,
+        badge: item.badge,
+      });
+      const hasMore = toastQueueRef.current.length > 0;
+      const delay = hasMore ? 2600 : item.durationMs ?? 4800;
+      toastTimerRef.current = window.setTimeout(() => {
+        const next = toastQueueRef.current.shift();
+        if (next) {
+          displayToastItem(next);
+        } else {
+          setWispToast((curr) => (curr?.id === tid ? null : curr));
+        }
+      }, delay);
+    },
+    []
+  );
+
+  const enqueueToastSequence = useCallback(
+    (
+      items: Array<{ title: string; message: string; badge?: string; durationMs?: number }>,
+      replaceCurrent = false
+    ) => {
+      if (items.length === 0) return;
+      if (replaceCurrent) {
+        const [first, ...rest] = items;
+        toastQueueRef.current = [...rest];
+        displayToastItem(first);
+      } else {
+        toastQueueRef.current.push(...items);
+        if (!wispToast) {
+          const first = toastQueueRef.current.shift();
+          if (first) displayToastItem(first);
+        }
+      }
+    },
+    [displayToastItem, wispToast]
+  );
+
+  const handleDismissToast = useCallback(() => {
+    window.clearTimeout(toastTimerRef.current);
+    const next = toastQueueRef.current.shift();
+    if (next) {
+      displayToastItem(next);
+    } else {
+      setWispToast(null);
+    }
+  }, [displayToastItem]);
+
+  const grantAchievements = useCallback((candidates: readonly AchievementId[]) => {
+    if (candidates.length === 0) return [];
+    const res = awardAchievements(earnedAchievementsRef.current, candidates);
+    if (res.newlyEarned.length > 0) {
+      earnedAchievementsRef.current = res.nextEarned;
+      setEarnedAchievements(res.nextEarned);
+      try {
+        writeEarnedAchievements(res.nextEarned, window.localStorage);
+      } catch {
+        // Ignore storage restrictions
+      }
+    }
+    return res.newlyEarned;
+  }, []);
+
   useEffect(() => {
+    lucidModeRef.current = lucidMode;
     document.body.dataset.lucid = lucidMode ? 'true' : 'false';
     try {
       writeLucidMode(lucidMode, window.localStorage);
@@ -481,15 +692,17 @@ export default function App() {
     prevLumenRef.current = lumen;
   }, [lumen]);
 
-  // Clean up WebAudio context on unmount
+  // Clean up WebAudio context & timers on unmount
   useEffect(() => {
     return () => {
       driftAudio.dispose();
       window.clearTimeout(toastTimerRef.current);
+      window.clearTimeout(fogVeilTimerRef.current);
+      window.clearTimeout(boundaryClearTimerRef.current);
     };
   }, []);
 
-  // Konami code toggles Lucid Mode; Escape reverts Lucid Mode (when no modal dialog is open)
+  // Konami code toggles Lucid Mode; Escape collapses inspected island or reverts Lucid Mode
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       const target = event.target as HTMLElement | null;
@@ -499,8 +712,14 @@ export default function App() {
       }
 
       if (event.key === 'Escape') {
-        if (wispToast) {
+        if (wispToast || toastQueueRef.current.length > 0) {
+          window.clearTimeout(toastTimerRef.current);
+          toastQueueRef.current = [];
           setWispToast(null);
+        }
+        if (inspectedIslandIndex !== null && !document.querySelector('dialog[open]')) {
+          setInspectedIslandIndex(null);
+          return;
         }
         if (!document.querySelector('dialog[open]') && lucidMode) {
           setLucidMode(false);
@@ -512,29 +731,45 @@ export default function App() {
       const step = advanceKonamiProgress(konamiIndexRef.current, event.key);
       konamiIndexRef.current = step.nextIndex;
       if (step.triggered) {
-        setLucidMode((current) => {
-          const next = !current;
-          driftAudio.playLucidToggle(next);
-          return next;
-        });
-        window.clearTimeout(toastTimerRef.current);
-        const tid = toastIdRef.current++;
-        setWispToast({
-          id: tid,
-          title: lucidMode ? 'Dawn restored' : 'Lucid Mode',
-          message: lucidMode
-            ? 'Morning palette restored.'
-            : 'Night palette active. Press Esc to return.',
-          badge: lucidMode ? undefined : '↑↑↓↓←→←→BA',
-        });
-        toastTimerRef.current = window.setTimeout(() => {
-          setWispToast((curr) => (curr?.id === tid ? null : curr));
-        }, 4200);
+        const nextLucid = !lucidModeRef.current;
+        lucidModeRef.current = nextLucid;
+        setLucidMode(nextLucid);
+        driftAudio.playLucidToggle(nextLucid);
+
+        const lucidRes = recordLucidDiscovered(flightLogRef.current);
+        if (lucidRes.changed) {
+          flightLogRef.current = lucidRes.nextState;
+          setFlightLog(lucidRes.nextState);
+          try {
+            writeFlightLog(lucidRes.nextState, window.localStorage);
+          } catch {
+            // Ignore storage restrictions
+          }
+        }
+
+        const newlyEarned = grantAchievements(['lucid-dreamer']);
+        const sequence: Array<{ title: string; message: string; badge?: string; durationMs?: number }> = [
+          {
+            title: nextLucid ? 'Lucid Mode' : 'Dawn restored',
+            message: nextLucid
+              ? 'Night palette active. Press Esc to return.'
+              : 'Morning palette restored.',
+            badge: nextLucid ? '↑↑↓↓←→←→BA' : undefined,
+            durationMs: 4200,
+          },
+          ...newlyEarned.map((def) => ({
+            title: 'Badge earned',
+            message: `${def.title}: ${def.criteria}.`,
+            badge: def.title,
+            durationMs: 4200,
+          })),
+        ];
+        enqueueToastSequence(sequence, true);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [lucidMode, wispToast]);
+  }, [enqueueToastSequence, grantAchievements, inspectedIslandIndex, lucidMode, wispToast]);
 
   const handleCompletePreloader = useCallback(() => {
     try {
@@ -583,12 +818,26 @@ export default function App() {
   }, []);
 
   const handleStartProject = useCallback((offerTitle?: string, source = 'cta') => {
+    if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
+      dialogOpenerRef.current = document.activeElement;
+    }
     setSelectedOffer(offerTitle ?? null);
     setDialogOpen(true);
     trackFunnelEvent('brief_open', {
       source,
       offer: offerTitle ?? 'general',
     });
+  }, []);
+
+  const handleCloseProjectDialog = useCallback(() => {
+    setDialogOpen(false);
+    const opener = dialogOpenerRef.current;
+    dialogOpenerRef.current = null;
+    if (opener && opener.isConnected && typeof opener.focus === 'function') {
+      window.requestAnimationFrame(() => {
+        opener.focus();
+      });
+    }
   }, []);
 
   const handleScrollToOffers = useCallback(() => {
@@ -608,23 +857,22 @@ export default function App() {
   }, []);
 
   const handleHintVaultLocked = useCallback(() => {
-    window.clearTimeout(toastTimerRef.current);
-    const tid = toastIdRef.current++;
     const count = collectedWispsRef.current.length;
-    setWispToast({
-      id: tid,
-      title: `Aurora Vault · ${count}/${TOTAL_WISPS} wisps`,
-      message:
-        'Find all 5 gold wisps across Acts I–IV to open the evidence vault.',
-      badge: 'Pattern preview',
-    });
-    toastTimerRef.current = window.setTimeout(() => {
-      setWispToast((curr) => (curr?.id === tid ? null : curr));
-    }, 5200);
-  }, []);
+    enqueueToastSequence(
+      [
+        {
+          title: `Aurora Vault · ${count}/${TOTAL_WISPS} wisps`,
+          message: 'Find all 5 gold wisps across Acts I–IV to open the evidence vault.',
+          badge: 'Pattern preview',
+          durationMs: 5200,
+        },
+      ],
+      true
+    );
+  }, [enqueueToastSequence]);
 
   const handleGameComplete = useCallback(
-    (gameId: ArcadeGameId, _score: number): number => {
+    (gameId: ArcadeGameId, score: number, meta?: GameCompletionMeta): number => {
       const result = markGameCompleted(lumenStateRef.current, gameId);
       if (result.bonusAwarded > 0) {
         lumenStateRef.current = result.nextState;
@@ -635,57 +883,104 @@ export default function App() {
           // Ignore storage restrictions
         }
       }
+
+      if (gameId === 'signal-storm') {
+        setSignalStormBest((curr) => Math.max(curr, Math.max(0, Math.round(score))));
+      } else {
+        setSchemaGuardianBest((curr) => Math.max(curr, Math.max(0, Math.round(score))));
+      }
+
+      const newlyEarned = grantAchievements(getAchievementIdsForGameResult(gameId, score, meta));
+      if (newlyEarned.length > 0) {
+        enqueueToastSequence(
+          newlyEarned.map((def) => ({
+            title: 'Badge earned',
+            message: `${def.title}: ${def.criteria}.`,
+            badge: def.title,
+            durationMs: 4200,
+          })),
+          false
+        );
+      }
+
       trackFunnelEvent('game_complete', {
         game_id: gameId,
-        score: _score,
+        score,
         lumen_awarded: result.bonusAwarded,
       });
       return result.bonusAwarded;
     },
-    []
+    [enqueueToastSequence, grantAchievements]
   );
 
-  const handleCollectWisp = useCallback((wispId: WispId) => {
-    const def = WISPS.find((w) => w.id === wispId);
-    if (!def) return;
-    const res = collectWisp(collectedWispsRef.current, wispId);
-    if (res.added) {
-      collectedWispsRef.current = res.nextWisps;
-      setCollectedWisps(res.nextWisps);
-      try {
-        writeCollectedWisps(res.nextWisps, window.localStorage);
-      } catch {
-        // Ignore storage restrictions
-      }
-      trackFunnelEvent('wisp_collect', {
-        wisp_id: wispId,
-        count: res.count,
-      });
-      if (res.count >= TOTAL_WISPS) {
-        driftAudio.playVaultUnlock();
+  const handleCollectWisp = useCallback(
+    (wispId: WispId) => {
+      const def = WISPS.find((w) => w.id === wispId);
+      if (!def) return;
+      const res = collectWisp(collectedWispsRef.current, wispId);
+      if (res.added) {
+        collectedWispsRef.current = res.nextWisps;
+        setCollectedWisps(res.nextWisps);
+        try {
+          writeCollectedWisps(res.nextWisps, window.localStorage);
+        } catch {
+          // Ignore storage restrictions
+        }
+        trackFunnelEvent('wisp_collect', {
+          wisp_id: wispId,
+          count: res.count,
+        });
+        if (res.count >= TOTAL_WISPS) {
+          driftAudio.playVaultUnlock();
+        } else {
+          driftAudio.playWispChime(def.order);
+        }
       } else {
         driftAudio.playWispChime(def.order);
       }
-    } else {
-      driftAudio.playWispChime(def.order);
-    }
 
-    window.clearTimeout(toastTimerRef.current);
-    const tid = toastIdRef.current++;
-    setWispToast({
-      id: tid,
-      title: `Wisp ${res.count}/${TOTAL_WISPS}`,
-      message: def.whisper,
-      badge: res.added
-        ? res.count >= TOTAL_WISPS
-          ? 'Aurora Vault open'
-          : '+10 Lumen'
-        : def.locationLabel,
-    });
-    toastTimerRef.current = window.setTimeout(() => {
-      setWispToast((curr) => (curr?.id === tid ? null : curr));
-    }, 5200);
-  }, []);
+      const newlyEarned = grantAchievements(getAchievementIdsForWispCount(res.count));
+      const sequence: Array<{ title: string; message: string; badge?: string; durationMs?: number }> = [
+        {
+          title: `Wisp ${res.count}/${TOTAL_WISPS}`,
+          message: def.whisper,
+          badge: res.added
+            ? res.count >= TOTAL_WISPS
+              ? 'Aurora Vault open'
+              : '+10 Lumen'
+            : def.locationLabel,
+          durationMs: 5200,
+        },
+      ];
+
+      if (shouldTriggerKonamiHint(res.count, konamiHintShownRef.current)) {
+        konamiHintShownRef.current = true;
+        try {
+          writeKonamiHintShown(true, window.localStorage);
+        } catch {
+          // Ignore storage restrictions
+        }
+        sequence.push({
+          title: 'Whisper',
+          message: KONAMI_HINT_TOAST_MESSAGE,
+          badge: '3/5 wisps',
+          durationMs: 5200,
+        });
+      }
+
+      for (const badgeDef of newlyEarned) {
+        sequence.push({
+          title: 'Badge earned',
+          message: `${badgeDef.title}: ${badgeDef.criteria}.`,
+          badge: badgeDef.title,
+          durationMs: 4200,
+        });
+      }
+
+      enqueueToastSequence(sequence, true);
+    },
+    [enqueueToastSequence, grantAchievements]
+  );
 
   const handleSelectVault = useCallback(() => {
     const target = document.getElementById('aurora-vault');
@@ -728,10 +1023,15 @@ export default function App() {
           highlightedIslandRef={highlightedIslandRef}
           scrollVelocityRef={scrollVelocityRef}
           hoveredIslandRef={hoveredIslandRef}
+          inspectedIslandIndex={inspectedIslandIndex}
+          soundEnabled={soundEnabled}
+          activeBoundary={activeBoundary}
+          fogVeilActive={fogVeilActive}
           scrollProgress={scrollProgress}
           lucidMode={lucidMode}
           activeChapterId={activeChapterId}
           showingPreloader={showPreloader}
+          onModeChange={setDreamMode}
         />
 
         {/* Cursor golden glow near uncollected wisps (desktop fine pointer only) */}
@@ -765,6 +1065,7 @@ export default function App() {
           activeChapterId={activeChapterId}
           scrollProgress={scrollProgress}
           lumen={lumen}
+          collectedWisps={collectedWisps}
           vaultUnlocked={vaultUnlocked}
           lucidMode={lucidMode}
           soundEnabled={soundEnabled}
@@ -789,9 +1090,14 @@ export default function App() {
           <Suspense fallback={<section id="builder" aria-label="Act II: The Builder" className="min-h-[900px]" />}>
             <ActBuilderIslands
               activeIslandIndex={activeIslandIndex}
+              inspectedIslandIndex={inspectedIslandIndex}
+              canInspectDiorama={dreamMode === 'webgl'}
               collectedWisps={collectedWisps}
               onCollectWisp={handleCollectWisp}
               onJumpToIsland={handleJumpToIsland}
+              onToggleInspect={(islandIndex) =>
+                setInspectedIslandIndex((curr) => (curr === islandIndex ? null : islandIndex))
+              }
               onHoverIsland={(idx) => {
                 hoveredIslandRef.current = idx;
               }}
@@ -836,6 +1142,11 @@ export default function App() {
               </div>
               <Suspense fallback={null}>
                 <AuroraVaultSection
+                  earnedAchievements={earnedAchievements}
+                  flightLog={flightLog}
+                  wispsCount={collectedWisps.length}
+                  signalStormBest={signalStormBest}
+                  schemaGuardianBest={schemaGuardianBest}
                   onStartProject={() => handleStartProject(undefined, 'aurora_vault')}
                   onNavigate={handleNavigate}
                 />
@@ -866,14 +1177,14 @@ export default function App() {
           onStartProject={() => handleStartProject(undefined, 'sticky_mini_cta')}
         />
 
-        <WispToast toast={wispToast} onDismiss={() => setWispToast(null)} />
+        <WispToast toast={wispToast} onDismiss={handleDismissToast} />
 
         {dialogOpen && (
           <Suspense fallback={null}>
             <ProjectDialog
               open={dialogOpen}
               preselectedOffer={selectedOffer}
-              onClose={() => setDialogOpen(false)}
+              onClose={handleCloseProjectDialog}
             />
           </Suspense>
         )}

@@ -3,6 +3,7 @@ import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import {
   ArrowDown,
   ArrowRight,
+  Flame,
   RotateCcw,
   ShieldCheck,
   Sparkles,
@@ -16,12 +17,15 @@ import {
   SCHEMA_GUARDIAN_END_COPY,
   evaluateClaimCrossGate,
   evaluateClaimTap,
+  formatComboMultiplier,
   generateClaimBlob,
   getSchemaDriftDurationMs,
   getSchemaSpawnIntervalMs,
+  isPerfectGameRun,
   readBestScore,
   saveBestScore,
   type ClaimBlobData,
+  type GameCompletionMeta,
 } from '../../utils/games';
 import { GAME_JUICE } from '../../utils/cinematics';
 import { driftAudio } from '../../utils/audio';
@@ -29,7 +33,7 @@ import { driftAudio } from '../../utils/audio';
 interface SchemaGuardianGameProps {
   id?: string;
   lumenAwarded: boolean;
-  onComplete: (score: number) => number;
+  onComplete: (score: number, meta?: GameCompletionMeta) => number;
   onSkip: () => void;
 }
 
@@ -92,6 +96,7 @@ export function SchemaGuardianGame({
   const [blockedCount, setBlockedCount] = useState<number>(0);
   const [passedCount, setPassedCount] = useState<number>(0);
   const [endReason, setEndReason] = useState<'time' | 'misses'>('time');
+  const [isPerfectEnd, setIsPerfectEnd] = useState<boolean>(false);
   const [lastBonusGained, setLastBonusGained] = useState<number>(0);
   const [blobs, setBlobs] = useState<ActiveBlob[]>([]);
   const [focusedId, setFocusedId] = useState<number | null>(null);
@@ -171,7 +176,13 @@ export function SchemaGuardianGame({
       const finalScore = scoreRef.current;
       const saved = saveBestScore(SCHEMA_GUARDIAN_BEST_KEY, finalScore, safeStorage());
       setBestScore(saved);
-      const bonus = onComplete(finalScore);
+      const meta: GameCompletionMeta = {
+        misses: missesRef.current,
+        completed: reason === 'time',
+        handledCount: blockedRef.current + passedRef.current,
+      };
+      setIsPerfectEnd(isPerfectGameRun(meta));
+      const bonus = onComplete(finalScore, meta);
       setLastBonusGained(bonus);
     },
     [onComplete]
@@ -284,6 +295,7 @@ export function SchemaGuardianGame({
     setMisses(0);
     setBlockedCount(0);
     setPassedCount(0);
+    setIsPerfectEnd(false);
     setLastBonusGained(0);
     setTimeLeft(GAME_DURATION_SECONDS);
     setToasts([]);
@@ -308,7 +320,6 @@ export function SchemaGuardianGame({
       if (event.key === 'Escape') {
         event.preventDefault();
         event.stopPropagation();
-        event.stopImmediatePropagation();
         phaseRef.current = 'idle';
         setPhase('idle');
         blobsRef.current = [];
@@ -662,7 +673,7 @@ export function SchemaGuardianGame({
             })}
           </div>
 
-          <div className="flex items-center gap-4 font-mono-label text-xs text-[#23283B]/80">
+          <div className="flex flex-wrap items-center gap-3 font-mono-label text-xs text-[#23283B]/80 sm:gap-4">
             <span>
               <strong
                 key={`sg-score-${scorePopTick}`}
@@ -673,6 +684,26 @@ export function SchemaGuardianGame({
                 {score}
               </strong>{' '}
               pts
+            </span>
+            <span
+              data-testid="schema-guardian-streak"
+              aria-label={`Streak ${streak}, combo multiplier ${formatComboMultiplier(streak)}`}
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] transition-colors ${
+                streak >= 3
+                  ? 'bg-[#F5C86B]/55 text-[#23283B] ring-1 ring-[#F5C86B]'
+                  : streak >= 1
+                  ? 'bg-[#A78BFA]/22 text-[#23283B]'
+                  : 'text-[#23283B]/74'
+              }`}
+            >
+              <Flame
+                className={`h-3.5 w-3.5 ${
+                  streak >= 2 ? 'text-[#c24222]' : 'text-[#23283B]/65'
+                }`}
+                aria-hidden="true"
+              />
+              <strong className="text-[#23283B]">{streak}</strong>
+              <span className="text-[#23283B]/76">· {formatComboMultiplier(streak)}</span>
             </span>
             <span className={timeLeft <= 6 && phase === 'playing' ? 'font-bold text-[#c24222]' : ''}>
               {timeLeft}s
@@ -789,7 +820,7 @@ export function SchemaGuardianGame({
                   </div>
                   <div className="mt-1.5 flex flex-wrap gap-1">
                     <span className="rounded-full bg-[#EAF2FF] px-2 py-0.5 font-mono-label text-[9px] text-[#23283B]/84">
-                      SRC: {blob.data.sourceLabel ?? '—'}
+                      SRC: {blob.data.sourceLabel ?? 'none'}
                     </span>
                     <span className="rounded-full bg-[#F6E7F2] px-2 py-0.5 font-mono-label text-[9px] text-[#23283B]/84">
                       {blob.data.confidenceLabel ?? 'No conf.'}
@@ -863,21 +894,40 @@ export function SchemaGuardianGame({
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-              className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#FBFAF7]/92 px-6 text-center"
+              data-testid="schema-guardian-end-card"
+              data-perfect={isPerfectEnd ? 'true' : 'false'}
+              className={`absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#FBFAF7]/94 px-6 text-center ${
+                isPerfectEnd ? 'ring-2 ring-inset ring-[#F5C86B]' : ''
+              }`}
             >
-              <span className="font-mono-label inline-flex items-center gap-1.5 rounded-full bg-[#F5C86B]/55 px-3 py-1 text-[11px] font-bold text-[#23283B]">
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                {lastBonusGained > 0
-                  ? `+${lastBonusGained} Lumen added`
-                  : lumenAwarded
-                  ? 'Lumen collected (+15)'
-                  : '+15 Lumen'}
-              </span>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <span className="font-mono-label inline-flex items-center gap-1.5 rounded-full bg-[#F5C86B]/55 px-3 py-1 text-[11px] font-bold text-[#23283B]">
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  {lastBonusGained > 0
+                    ? `+${lastBonusGained} Lumen added`
+                    : lumenAwarded
+                    ? 'Lumen collected (+15)'
+                    : '+15 Lumen'}
+                </span>
+                {isPerfectEnd && (
+                  <span
+                    data-testid="schema-guardian-perfect-run"
+                    className="font-mono-label inline-flex items-center gap-1 rounded-full bg-[#7FD8BE]/55 px-3 py-1 text-[11px] font-bold text-[#23283B] ring-1 ring-[#23283B]/15"
+                  >
+                    <Flame className="h-3.5 w-3.5 text-[#23283B]" aria-hidden="true" />
+                    Perfect run · 0 misses
+                  </span>
+                )}
+              </div>
               <p className="font-display mt-4 max-w-[28ch] text-lg font-bold leading-snug tracking-[-0.02em] text-[#23283B] sm:text-xl">
                 {SCHEMA_GUARDIAN_END_COPY}
               </p>
-              <p className="mt-1.5 font-mono-label text-[11px] text-[#23283B]/72">
-                {endReason === 'misses' ? '3 misses reached' : '30s completed'}
+              <p className="mt-1.5 font-mono-label text-[11px] text-[#23283B]/74">
+                {isPerfectEnd
+                  ? 'Zero misses across 30s.'
+                  : endReason === 'misses'
+                  ? '3 misses reached'
+                  : '30s completed'}
               </p>
               <div className="mt-4 flex flex-wrap items-center justify-center gap-5 font-mono-label text-xs text-[#23283B]/78">
                 <span>

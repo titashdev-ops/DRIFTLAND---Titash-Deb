@@ -41,14 +41,25 @@ export function MaskedReveal({
       setVisible(true);
       return;
     }
+    const checkBounds = () => {
+      const rect = el.getBoundingClientRect();
+      if (rect.top < window.innerHeight + 60 && rect.bottom > -60) {
+        setVisible(true);
+        return true;
+      }
+      return false;
+    };
+    if (checkBounds()) {
+      return;
+    }
     const io = new IntersectionObserver(
       (entries) => {
-        if (entries.some((e) => e.isIntersecting)) {
+        if (entries.some((e) => e.isIntersecting) || checkBounds()) {
           setVisible(true);
           io.disconnect();
         }
       },
-      { threshold: 0.01 }
+      { threshold: 0.01, rootMargin: '60px 0px' }
     );
     io.observe(el);
     return () => io.disconnect();

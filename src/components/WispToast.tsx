@@ -15,13 +15,14 @@ interface WispToastProps {
 export function WispToast({ toast, onDismiss }: WispToastProps) {
   return (
     <div
+      role="status"
       aria-live="polite"
+      aria-atomic="true"
       className="pointer-events-none fixed inset-x-0 bottom-16 z-40 flex justify-center px-4 md:bottom-8"
     >
       {toast && (
         <div
           key={toast.id}
-          role="status"
           data-testid="wisp-toast"
           data-motion-tier="micro"
           className="wisp-toast-enter pointer-events-auto flex max-w-md items-start gap-3 rounded-2xl bg-[#FBFAF7] px-4 py-3.5 text-[#23283B] shadow-[0_18px_48px_-16px_rgba(35,40,59,0.28)] ring-1 ring-[#F5C86B]/80"

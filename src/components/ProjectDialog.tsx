@@ -49,6 +49,7 @@ async function copyTextSafe(text: string): Promise<boolean> {
 
 export function ProjectDialog({ open, preselectedOffer, onClose }: ProjectDialogProps) {
   const dialogRef = useRef<HTMLDialogElement | null>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
   const [draft, setDraft] = useState<ThreeFieldBrief>(() => {
     if (typeof window === 'undefined') return { ...EMPTY_BRIEF_DRAFT };
     try {
@@ -79,11 +80,29 @@ export function ProjectDialog({ open, preselectedOffer, onClose }: ProjectDialog
     const dialog = dialogRef.current;
     if (!dialog) return;
     if (open && !dialog.open) {
+      if (!openerRef.current && document.activeElement instanceof HTMLElement) {
+        openerRef.current = document.activeElement;
+      }
       dialog.showModal();
     } else if (!open && dialog.open) {
       dialog.close();
     }
   }, [open]);
+
+  const handleCloseDialog = () => {
+    const dialog = dialogRef.current;
+    if (dialog?.open) {
+      dialog.close();
+    }
+    const opener = openerRef.current;
+    openerRef.current = null;
+    onClose();
+    if (opener && opener.isConnected && typeof opener.focus === 'function') {
+      window.requestAnimationFrame(() => {
+        opener.focus();
+      });
+    }
+  };
 
   const updateField = (patch: Partial<ThreeFieldBrief>) => {
     setDraft((curr) => {
@@ -138,7 +157,16 @@ export function ProjectDialog({ open, preselectedOffer, onClose }: ProjectDialog
   return (
     <dialog
       ref={dialogRef}
-      onClose={onClose}
+      onClose={handleCloseDialog}
+      onCancel={(event) => {
+        event.preventDefault();
+        handleCloseDialog();
+      }}
+      onClick={(event) => {
+        if (event.target === dialogRef.current) {
+          handleCloseDialog();
+        }
+      }}
       aria-labelledby="project-dialog-title"
       data-testid="project-brief-dialog"
       className="m-auto max-h-[92vh] w-[min(94vw,580px)] overflow-y-auto rounded-[26px] border-0 bg-[#FBFAF7] p-0 text-[#23283B] shadow-xl ring-1 ring-[#23283B]/12"
@@ -158,7 +186,7 @@ export function ProjectDialog({ open, preselectedOffer, onClose }: ProjectDialog
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={handleCloseDialog}
             aria-label="Close project inquiry dialog"
             data-testid="brief-close-btn"
             className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EAF2FF] text-[#23283B] transition-colors hover:bg-[#DDE7F5] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#23283B]"

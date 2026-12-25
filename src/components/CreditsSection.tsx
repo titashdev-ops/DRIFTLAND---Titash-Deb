@@ -73,7 +73,7 @@ export function CreditsSection({ onStartProject }: CreditsSectionProps) {
 
               <MaskedReveal delay={0.12} className="mt-5">
                 <p className="max-w-[50ch] text-base leading-[1.7] text-[#23283B]/76">
-                  Consulting, prototype spikes, and workflow builds. Direct email below.
+                  Prototype spikes, architecture reviews, workflow builds. Email is the fastest route.
                 </p>
               </MaskedReveal>
 

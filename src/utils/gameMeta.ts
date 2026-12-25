@@ -6,11 +6,17 @@ export const SIGNAL_STORM_BEST_KEY = 'driftlands_signal_storm_best';
 export const SCHEMA_GUARDIAN_BEST_KEY = 'driftlands_schema_guardian_best';
 export const LUMEN_STATE_KEY = 'driftlands_lumen_state';
 
-export const GAME_FUN_CAPTION = 'Scores are for fun — not benchmarks.';
+export const GAME_FUN_CAPTION = 'Scores are for fun, not benchmarks.';
 export const SIGNAL_STORM_END_COPY = '220–250 real cases a month. This is that reflex.';
 export const SCHEMA_GUARDIAN_END_COPY = 'One claim, one source, one confidence.';
 
 export type ArcadeGameId = 'signal-storm' | 'schema-guardian';
+
+export interface GameCompletionMeta {
+  misses: number;
+  completed: boolean;
+  handledCount: number;
+}
 
 export interface LumenCompletionState {
   signalStormDone: boolean;
@@ -20,6 +26,20 @@ export interface LumenCompletionState {
 export interface StorageLike {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
+}
+
+export function computeComboMultiplier(streak: number): number {
+  const safe = Number.isFinite(streak) ? Math.max(0, Math.floor(streak)) : 0;
+  if (safe <= 1) return 1;
+  return Number((1 + Math.min(5, safe - 1) * 0.2).toFixed(1));
+}
+
+export function formatComboMultiplier(streak: number): string {
+  return `${computeComboMultiplier(streak).toFixed(1)}×`;
+}
+
+export function isPerfectGameRun(meta: GameCompletionMeta): boolean {
+  return meta.completed && meta.misses === 0 && meta.handledCount > 0;
 }
 
 export function readBestScore(key: string, storage: StorageLike | null | undefined): number {

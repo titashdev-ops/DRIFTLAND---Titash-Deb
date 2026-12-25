@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="sky" x1="8" y1="4" x2="56" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#EAF2FF" />
+      <stop offset="54%" stop-color="#F6E7F2" />
+      <stop offset="100%" stop-color="#FFE9D6" />
+    </linearGradient>
+    <linearGradient id="island" x1="16" y1="30" x2="48" y2="52" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FBFAF7" />
+      <stop offset="100%" stop-color="#DCE4F2" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#sky)" />
+  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="15.25" stroke="#23283B" stroke-opacity="0.12" stroke-width="1.5" />
+  <circle cx="44" cy="18" r="5" fill="#F5C86B" />
+  <circle cx="44" cy="18" r="8.5" stroke="#F5C86B" stroke-opacity="0.45" stroke-width="1.5" />
+  <path d="M14 35C14 31.686 16.686 29 20 29H44C47.314 29 50 31.686 50 35C50 37.2 47.4 39 45 41L35.2 50.8C33.4 52.6 30.6 52.6 28.8 50.8L19 41C16.6 39 14 37.2 14 35Z" fill="url(#island)" stroke="#23283B" stroke-opacity="0.22" stroke-width="1.5" />
+  <path d="M18 33.5C18 31.567 19.567 30 21.5 30H42.5C44.433 30 46 31.567 46 33.5C46 34.88 44.88 36 43.5 36H20.5C19.12 36 18 34.88 18 33.5Z" fill="#7FD8BE" fill-opacity="0.72" />
+  <rect x="26" y="21" width="12" height="9" rx="2.5" fill="#FF7A59" stroke="#23283B" stroke-opacity="0.24" stroke-width="1.25" />
+</svg>

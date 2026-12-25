@@ -1,3 +1,8 @@
+import horizonIslandImg from '../assets/images/driftlands_dawn_horizon_1797969819777.jpg';
+import builderIslandImg from '../assets/images/driftlands_builder_island_1797969823085.jpg';
+import systemsIslandImg from '../assets/images/driftlands_systems_island_1797969824131.jpg';
+import labIslandImg from '../assets/images/driftlands_lab_island_1797969826201.jpg';
+
 export type ChapterId = 'operator' | 'builder' | 'systems' | 'lab' | 'credits';
 
 export interface ChapterDefinition {
@@ -20,7 +25,7 @@ export interface TimelineWaypoint {
 export const PRELOADER_STORAGE_KEY = 'driftlands_descent_seen';
 
 export const OPERATOR_COPY_VERBATIM =
-  "Economics degree, 2015. Then the unglamorous education: healthcare queues at Firstsource, financial-services disputes at Concentrix, and 220–250 enterprise cases a month on the Autodesk desk — licensing, access, escalations, documentation, a 24-hour clock. That desk taught me where systems actually break. Since September 2025 I build the systems myself: BusFactor.fyi, ClientOS, CareerOS, and this world. Same instinct as the support desk: make hidden work visible, then show the evidence.";
+  "Economics degree, 2015. Then the unglamorous education: healthcare queues at Firstsource, financial-services disputes at Concentrix, and 220–250 enterprise cases a month on the Autodesk desk: licensing, access, escalations, documentation, a 24-hour clock. That desk taught me where systems actually break. Since September 2025 I build the systems myself: BusFactor.fyi, ClientOS, CareerOS, and this world. Same instinct as the support desk: make hidden work visible, then show the evidence.";
 
 export const TIMELINE_WAYPOINTS: TimelineWaypoint[] = [
   {
@@ -61,7 +66,7 @@ export const TIMELINE_WAYPOINTS: TimelineWaypoint[] = [
   {
     id: 'wp-autodesk-role',
     period: 'Nov 2024–Sep 2025',
-    label: 'Senior Consultant, CIEL HR Services (deputed to LTIMindtree — Autodesk)',
+    label: 'Senior Consultant, CIEL HR Services (deputed to LTIMindtree, Autodesk engagement)',
     accent: 'coral',
     driftVariant: 'c',
   },
@@ -148,11 +153,11 @@ export const CONTACT_LINKS = {
   linkedinDisplay: 'linkedin.com/in/titashdeb',
   linkedinUrl: 'https://linkedin.com/in/titashdeb',
   repoRiskUrl: 'https://github.com/titashdev-ops/Repo-Risk-Intelligence',
-  /** Optional booking URL — renders a subtle "Calendar · soon" chip when null. */
+  /** Optional booking URL: renders a subtle "Calendar · soon" chip when null. */
   calendarUrl: null as string | null,
 };
 
-/** Optional portrait photo URL — renders a cloud-framed circular monogram when null. */
+/** Optional portrait photo URL: renders a cloud-framed circular monogram when null. */
 export const PORTRAIT_IMAGE_URL: string | null = null;
 
 export interface LabGalleryItem {
@@ -189,7 +194,7 @@ export const LAB_GALLERY_ITEMS: LabGalleryItem[] = [
   {
     id: 'driftlands-build',
     eyebrow: 'Note 03 · Build',
-    title: 'DRIFTLANDS itself — built with Google AI Studio, shipped via GitHub',
+    title: 'DRIFTLANDS itself: built with Google AI Studio, shipped via GitHub',
     summary: 'Scroll-driven WebGL scene, two 2D games, WebAudio pad, mobile 2.5D fallback.',
     accent: 'lavender',
     actionKind: 'external',
@@ -232,8 +237,8 @@ export const OFFERS: OfferDefinition[] = [
 ];
 
 export const ISLAND_ASSETS = {
-  horizon: '/src/assets/images/driftlands_dawn_horizon_1797969819777.jpg',
-  builder: '/src/assets/images/driftlands_builder_island_1797969823085.jpg',
-  systems: '/src/assets/images/driftlands_systems_island_1797969824131.jpg',
-  lab: '/src/assets/images/driftlands_lab_island_1797969826201.jpg',
+  horizon: horizonIslandImg,
+  builder: builderIslandImg,
+  systems: systemsIslandImg,
+  lab: labIslandImg,
 };

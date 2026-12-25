@@ -82,8 +82,8 @@ export function buildMailtoHref(recipient: string, input: ProjectBriefInput): st
   const cleanMessage = input.message.trim();
 
   const subject = cleanName
-    ? `DRIFTLANDS — ${cleanTopic} (${cleanName})`
-    : `DRIFTLANDS — ${cleanTopic}`;
+    ? `DRIFTLANDS: ${cleanTopic} (${cleanName})`
+    : `DRIFTLANDS: ${cleanTopic}`;
 
   const bodyLines = [
     cleanMessage || 'Hello Titash,',
@@ -147,13 +147,13 @@ export function buildThreeFieldMailtoHref(recipient: string, input: ThreeFieldBr
   const constraint = input.constraint.trim();
   const email = input.email.trim();
 
-  const subject = offer ? `DRIFTLANDS Brief — ${offer}` : 'DRIFTLANDS — Project Brief';
+  const subject = offer ? `DRIFTLANDS Brief: ${offer}` : 'DRIFTLANDS: Project Brief';
   const bodyLines = [
     'Hello Titash,',
     '',
     offer ? `Offer: ${offer}` : null,
-    `What's stuck: ${stuck || '—'}`,
-    `Constraint: ${constraint || '—'}`,
+    `What's stuck: ${stuck || '(none)'}`,
+    `Constraint: ${constraint || '(none)'}`,
     email ? `Reply-to: ${email}` : null,
   ].filter((line): line is string => line !== null);
 

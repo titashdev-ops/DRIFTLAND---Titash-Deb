@@ -2,15 +2,27 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BASE_CAMERA_FOV,
+  CONSTELLATION_DRAW_SECONDS,
   CREDITS_PULLBACK_POSE,
   DOLLY_ZOOM_DURATION_MS,
+  EXPLODED_SPRING,
   GAME_JUICE,
+  ISLAND_INSPECT_LAYERS,
+  LUCID_GRAVITY_FLIP_SECONDS,
   WEATHER_PALETTES,
+  advanceGravityFlip,
+  computeAfterimageDamp,
+  computeAudioDustScale,
+  computeChromaticAberrationOffset,
+  computeConstellationDashState,
   computeFocusDistanceNorm,
   computeUnfoldPose,
+  createAdaptiveQualityState,
   getComboCatchFrequency,
+  resolveActBoundaryTransition,
   resolveWeatherPalette,
   sampleDollyZoom,
+  stepAdaptiveQuality,
   weatherCrossfadeAlpha,
 } from './cinematics';
 
@@ -79,4 +91,100 @@ test('arcade game juice constants and combo pitch-up progression match spec', ()
   assert.ok(getComboCatchFrequency(1) < getComboCatchFrequency(3));
   assert.ok(getComboCatchFrequency(3) < getComboCatchFrequency(8));
   assert.equal(getComboCatchFrequency(20), getComboCatchFrequency(10));
+});
+
+test('cloud-corridor transitions fire once per downward act boundary and never on scroll-up re-entry', () => {
+  const crossed = new Set<string>();
+  const b1 = resolveActBoundaryTransition('operator', 'builder', crossed);
+  assert.deepEqual(b1, { triggered: true, boundaryId: 'operator->builder' });
+
+  // Scroll up back into operator: must not trigger
+  const up = resolveActBoundaryTransition('builder', 'operator', crossed);
+  assert.deepEqual(up, { triggered: false, boundaryId: null });
+
+  // Scroll down again over operator -> builder: already crossed, never re-triggers
+  const repeat = resolveActBoundaryTransition('operator', 'builder', crossed);
+  assert.deepEqual(repeat, { triggered: false, boundaryId: null });
+
+  const b2 = resolveActBoundaryTransition('builder', 'systems', crossed);
+  assert.deepEqual(b2, { triggered: true, boundaryId: 'builder->systems' });
+  const b3 = resolveActBoundaryTransition('systems', 'lab', crossed);
+  assert.deepEqual(b3, { triggered: true, boundaryId: 'systems->lab' });
+  const b4 = resolveActBoundaryTransition('lab', 'credits', crossed);
+  assert.deepEqual(b4, { triggered: true, boundaryId: 'lab->credits' });
+});
+
+test('exploded view defines 260/22 spring and part labels for all six islands', () => {
+  assert.deepEqual(EXPLODED_SPRING, { stiffness: 260, damping: 22 });
+  assert.equal(ISLAND_INSPECT_LAYERS.length, 6);
+  for (const parts of ISLAND_INSPECT_LAYERS) {
+    assert.ok(parts.length >= 3);
+    assert.ok(parts.every((p) => p.label.length > 0 && p.labelAnchor.length === 3));
+  }
+});
+
+test('velocity lens computes ChromaticAberration and AfterimagePass damp cleanly', () => {
+  assert.equal(computeChromaticAberrationOffset(0), 0);
+  assert.ok(Math.abs(computeChromaticAberrationOffset(20) - 0.0008) < 1e-9);
+  assert.equal(computeChromaticAberrationOffset(-100), 0.0015);
+  assert.equal(computeAfterimageDamp(40), 0);
+  assert.equal(computeAfterimageDamp(-40), 0);
+  assert.equal(computeAfterimageDamp(41), 0.55);
+  assert.equal(computeAfterimageDamp(-55), 0.55);
+});
+
+test('Lucid gravity flip rotates z toward pi over 2.5s and reverts smoothly on exit', () => {
+  assert.equal(LUCID_GRAVITY_FLIP_SECONDS, 2.5);
+  const half = advanceGravityFlip(0, true, 1.25);
+  assert.ok(Math.abs(half.progress - 0.5) < 1e-6);
+  assert.ok(Math.abs(half.rotationZ - Math.PI * 0.5) < 1e-6);
+
+  const full = advanceGravityFlip(half.progress, true, 1.25);
+  assert.equal(full.progress, 1);
+  assert.ok(Math.abs(full.rotationZ - Math.PI) < 1e-6);
+
+  const reverted = advanceGravityFlip(full.progress, false, 2.5);
+  assert.equal(reverted.progress, 0);
+  assert.equal(reverted.rotationZ, 0);
+});
+
+test('Credits constellation dashOffset sweeps over 1.8s and sound dust modulates +-20%', () => {
+  assert.equal(CONSTELLATION_DRAW_SECONDS, 1.8);
+  const start = computeConstellationDashState(0, 80);
+  const end = computeConstellationDashState(1, 80);
+  assert.ok(start.dashOffset > 80);
+  assert.equal(end.dashOffset, 0);
+
+  assert.equal(computeAudioDustScale(0.9, false), 1.0);
+  assert.equal(computeAudioDustScale(0, true), 0.8);
+  assert.ok(Math.abs(computeAudioDustScale(1, true) - 1.2) < 1e-9);
+});
+
+test('adaptive quality downgrades <48fps for 3s (DoF -> Bloom -> dpr 1) and restores >56fps for 5s', () => {
+  let state = createAdaptiveQualityState();
+  assert.equal(state.tier, 'high');
+
+  // Drop FPS to 35 for 3.2 seconds -> drops to no-dof
+  for (let i = 0; i < 32; i += 1) {
+    state = stepAdaptiveQuality(state, 35, 0.1);
+  }
+  assert.equal(state.tier, 'no-dof');
+
+  // Stay below 48fps another 3.2 seconds -> drops to no-bloom
+  for (let i = 0; i < 32; i += 1) {
+    state = stepAdaptiveQuality(state, 35, 0.1);
+  }
+  assert.equal(state.tier, 'no-bloom');
+
+  // Stay below 48fps another 3.2 seconds -> drops to dpr-1
+  for (let i = 0; i < 32; i += 1) {
+    state = stepAdaptiveQuality(state, 35, 0.1);
+  }
+  assert.equal(state.tier, 'dpr-1');
+
+  // Recover >56fps for 5.5 seconds -> restores one tier up to no-bloom
+  for (let i = 0; i < 55; i += 1) {
+    state = stepAdaptiveQuality(state, 60, 0.1);
+  }
+  assert.equal(state.tier, 'no-bloom');
 });

@@ -56,7 +56,7 @@ test('analytics events queue before mount and flush FIFO when Analytics mounts',
   assert.equal(delivered[2].name, 'brief_open');
 });
 
-test('trackFunnelEvent returns normalized record for all five funnel events without throwing', () => {
+test('trackFunnelEvent returns normalized record for all funnel events including error_boundary without throwing', () => {
   resetAnalyticsForTests(null);
   markAnalyticsMounted();
 
@@ -66,12 +66,13 @@ test('trackFunnelEvent returns normalized record for all five funnel events with
     'game_complete',
     'brief_open',
     'contact_click',
+    'error_boundary',
   ] as const;
 
   for (const name of names) {
-    const rec = trackFunnelEvent(name, { ok: true, id: 'test' });
+    const rec = trackFunnelEvent(name, { ok: true, id: 'test', component: 'RootErrorBoundary' });
     assert.equal(rec.name, name);
-    assert.deepEqual(rec.props, { ok: true, id: 'test' });
+    assert.deepEqual(rec.props, { ok: true, id: 'test', component: 'RootErrorBoundary' });
     assert.ok(rec.timestamp > 0);
   }
 });

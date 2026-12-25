@@ -1,5 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { RotateCcw } from 'lucide-react';
+import { trackFunnelEvent } from '../utils/analytics';
 
 interface GameErrorBoundaryProps {
   title: string;
@@ -18,8 +19,11 @@ export class GameErrorBoundary extends Component<GameErrorBoundaryProps, GameErr
     return { hasError: true };
   }
 
-  componentDidCatch(_error: Error, _info: ErrorInfo) {
-    // Contained gracefully — fallback card keeps the rest of Act III usable
+  componentDidCatch(error: Error, _info: ErrorInfo) {
+    trackFunnelEvent('error_boundary', {
+      component: `GameErrorBoundary:${this.props.title}`,
+      message: error.message.slice(0, 120),
+    });
   }
 
   render() {

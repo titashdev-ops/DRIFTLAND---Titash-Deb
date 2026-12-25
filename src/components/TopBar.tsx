@@ -17,6 +17,7 @@ export function TopBar({
   return (
     <header
       data-motion-tier="micro"
+      data-lucid-scope="header"
       className="fixed inset-x-0 top-0 z-30 h-16 border-b border-[#23283B]/8 bg-[#EAF2FF]/90"
     >
       <div className="mx-auto flex h-full max-w-[1280px] items-center justify-between gap-8 px-5 sm:px-8">
@@ -24,6 +25,7 @@ export function TopBar({
         <a
           href="#operator"
           data-motion-tier="micro"
+          data-lucid-scope="ink"
           onClick={(event) => {
             event.preventDefault();
             onSelectChapter('operator');
@@ -45,6 +47,7 @@ export function TopBar({
                 key={chapter.id}
                 href={`#${chapter.id}`}
                 data-motion-tier="micro"
+                data-lucid-scope="ink"
                 onClick={(event) => {
                   event.preventDefault();
                   onSelectChapter(chapter.id);

@@ -1,7 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Bloom, DepthOfField, EffectComposer } from '@react-three/postprocessing';
+import {
+  Bloom,
+  ChromaticAberration,
+  DepthOfField,
+  EffectComposer,
+} from '@react-three/postprocessing';
+import { Pass, type ChromaticAberrationEffect } from 'postprocessing';
 import * as THREE from 'three';
+import { AfterimageShader } from 'three/examples/jsm/shaders/AfterimageShader.js';
+import { CopyShader } from 'three/examples/jsm/shaders/CopyShader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import {
   ISLAND_WAYPOINTS_3D,
@@ -11,14 +19,27 @@ import {
 import {
   BASE_CAMERA_FOV,
   CREDITS_PULLBACK_POSE,
+  QUALITY_TIER_SETTINGS,
+  computeAfterimageDamp,
+  computeChromaticAberrationOffset,
   computeFocusDistanceNorm,
+  createAdaptiveQualityState,
   resolveWeatherPalette,
   sampleDollyZoom,
+  stepAdaptiveQuality,
   weatherCrossfadeAlpha,
+  type QualityTier,
   type WeatherPalette,
 } from '../../utils/cinematics';
 import { ArchipelagoIslands } from './IslandDioramas';
-import { CloudSprites, DawnSkyDome, GoldDust, HorizonGodRays } from './SkyAtmosphere';
+import { CreditsConstellation } from './CreditsConstellation';
+import {
+  CloudCorridorGates,
+  CloudSprites,
+  DawnSkyDome,
+  GoldDust,
+  HorizonGodRays,
+} from './SkyAtmosphere';
 import { computeFogDensity } from '../../utils/motionSystem';
 
 function detectSoftwareGl(): boolean {
@@ -33,6 +54,129 @@ function detectSoftwareGl(): boolean {
     return isSoftwareRendererString(gpu);
   } catch {
     return false;
+  }
+}
+
+/**
+ * Velocity-gated Afterimage post-processing pass (desktop hardware GPU only).
+ * Integrates Three's AfterimageShader cleanly as a postprocessing Pass before EffectPass tone-mapping.
+ */
+class VelocityAfterimagePass extends Pass {
+  private targetComp: THREE.WebGLRenderTarget;
+  private targetOld: THREE.WebGLRenderTarget;
+  private afterimageMat: THREE.ShaderMaterial;
+  private copyMat: THREE.ShaderMaterial;
+  private quadGeo: THREE.PlaneGeometry;
+  private quadMesh: THREE.Mesh;
+  private initializedSize = false;
+  private needsSeed = true;
+
+  constructor() {
+    const quadScene = new THREE.Scene();
+    const quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    super('VelocityAfterimagePass', quadScene, quadCamera);
+    this.needsSwap = true;
+    this.enabled = false;
+
+    const rtOpts: THREE.RenderTargetOptions = {
+      magFilter: THREE.LinearFilter,
+      minFilter: THREE.LinearFilter,
+      type: THREE.HalfFloatType,
+      depthBuffer: false,
+      stencilBuffer: false,
+    };
+    this.targetComp = new THREE.WebGLRenderTarget(1, 1, rtOpts);
+    this.targetOld = new THREE.WebGLRenderTarget(1, 1, rtOpts);
+
+    this.afterimageMat = new THREE.ShaderMaterial({
+      uniforms: THREE.UniformsUtils.clone(AfterimageShader.uniforms),
+      vertexShader: AfterimageShader.vertexShader,
+      fragmentShader: AfterimageShader.fragmentShader,
+      depthWrite: false,
+      depthTest: false,
+    });
+    this.afterimageMat.uniforms.damp.value = 0;
+
+    this.copyMat = new THREE.ShaderMaterial({
+      uniforms: THREE.UniformsUtils.clone(CopyShader.uniforms),
+      vertexShader: CopyShader.vertexShader,
+      fragmentShader: CopyShader.fragmentShader,
+      depthWrite: false,
+      depthTest: false,
+    });
+
+    this.quadGeo = new THREE.PlaneGeometry(2, 2);
+    this.quadMesh = new THREE.Mesh(this.quadGeo, this.afterimageMat);
+    this.quadMesh.frustumCulled = false;
+    quadScene.add(this.quadMesh);
+  }
+
+  setVelocity(velocityAbs: number) {
+    const damp = computeAfterimageDamp(velocityAbs);
+    this.afterimageMat.uniforms.damp.value = damp;
+    if (damp > 0.001) {
+      if (!this.enabled) {
+        this.needsSeed = true;
+      }
+      this.enabled = true;
+    } else {
+      this.enabled = false;
+      this.needsSeed = true;
+    }
+  }
+
+  override render(
+    renderer: THREE.WebGLRenderer,
+    inputBuffer: THREE.WebGLRenderTarget | null,
+    outputBuffer: THREE.WebGLRenderTarget | null
+  ) {
+    if (!inputBuffer) return;
+    if (!this.initializedSize) {
+      this.targetComp.setSize(inputBuffer.width, inputBuffer.height);
+      this.targetOld.setSize(inputBuffer.width, inputBuffer.height);
+      this.initializedSize = true;
+    }
+
+    if (this.needsSeed) {
+      this.needsSeed = false;
+      this.copyMat.uniforms.tDiffuse.value = inputBuffer.texture;
+      this.quadMesh.material = this.copyMat;
+      renderer.setRenderTarget(this.targetOld);
+      renderer.render(this.scene, this.camera);
+      renderer.setRenderTarget(this.renderToScreen ? null : outputBuffer);
+      renderer.render(this.scene, this.camera);
+      return;
+    }
+
+    this.afterimageMat.uniforms.tOld.value = this.targetOld.texture;
+    this.afterimageMat.uniforms.tNew.value = inputBuffer.texture;
+    this.quadMesh.material = this.afterimageMat;
+    renderer.setRenderTarget(this.targetComp);
+    renderer.render(this.scene, this.camera);
+
+    this.copyMat.uniforms.tDiffuse.value = this.targetComp.texture;
+    this.quadMesh.material = this.copyMat;
+    renderer.setRenderTarget(this.renderToScreen ? null : outputBuffer);
+    renderer.render(this.scene, this.camera);
+
+    const tmp = this.targetOld;
+    this.targetOld = this.targetComp;
+    this.targetComp = tmp;
+  }
+
+  override setSize(width: number, height: number) {
+    this.targetComp.setSize(Math.max(1, width), Math.max(1, height));
+    this.targetOld.setSize(Math.max(1, width), Math.max(1, height));
+    this.initializedSize = true;
+  }
+
+  override dispose() {
+    this.targetComp.dispose();
+    this.targetOld.dispose();
+    this.afterimageMat.dispose();
+    this.copyMat.dispose();
+    this.quadGeo.dispose();
+    super.dispose();
   }
 }
 
@@ -80,12 +224,14 @@ function FlightCameraRig({
   flightProgressRef,
   highlightedIslandRef,
   activeChapterId,
+  inspectedIslandIndex,
   dofRef,
   scrollVelocityRef,
 }: {
   flightProgressRef: React.MutableRefObject<number>;
   highlightedIslandRef: React.MutableRefObject<number>;
   activeChapterId: string;
+  inspectedIslandIndex: number | null;
   dofRef: React.MutableRefObject<DoFUniformsLike | null>;
   scrollVelocityRef?: React.MutableRefObject<number>;
 }) {
@@ -108,6 +254,11 @@ function FlightCameraRig({
   useFrame((_, rawDelta) => {
     const delta = Math.min(rawDelta, 0.08);
     const isCredits = activeChapterId === 'credits';
+    const isInspecting =
+      inspectedIslandIndex !== null &&
+      inspectedIslandIndex >= 0 &&
+      inspectedIslandIndex < ISLAND_WAYPOINTS_3D.length &&
+      !isCredits;
     const persp = camera as THREE.PerspectiveCamera;
 
     let dollyActive = false;
@@ -139,6 +290,10 @@ function FlightCameraRig({
         CREDITS_PULLBACK_POSE.target[1],
         CREDITS_PULLBACK_POSE.target[2]
       );
+    } else if (isInspecting) {
+      const wp = ISLAND_WAYPOINTS_3D[inspectedIslandIndex!];
+      _desiredPos.set(wp.position[0] * 0.42, wp.position[1] + 2.35, wp.position[2] + 9.2);
+      _desiredTarget.set(wp.position[0], wp.position[1] + 0.85, wp.position[2]);
     } else {
       _desiredPos.set(pose.position[0], pose.position[1], pose.position[2] + dollyZOffset);
       _desiredTarget.set(pose.target[0], pose.target[1], pose.target[2]);
@@ -153,8 +308,8 @@ function FlightCameraRig({
       }
       initializedRef.current = true;
     } else {
-      const posDamp = isCredits ? 1.8 : dollyActive ? 4.4 : 2.8;
-      const lookDamp = isCredits ? 2.1 : 3.1;
+      const posDamp = isCredits ? 1.8 : dollyActive ? 4.4 : isInspecting ? 3.4 : 2.8;
+      const lookDamp = isCredits ? 2.1 : isInspecting ? 3.6 : 3.1;
       camera.position.x = THREE.MathUtils.damp(camera.position.x, _desiredPos.x, posDamp, delta);
       camera.position.y = THREE.MathUtils.damp(camera.position.y, _desiredPos.y, posDamp, delta);
       camera.position.z = THREE.MathUtils.damp(camera.position.z, _desiredPos.z, posDamp, delta);
@@ -176,14 +331,13 @@ function FlightCameraRig({
 
     camera.lookAt(_lookCurrent);
 
-    // Rack-focus DoF toward the arriving island (slightly stronger bokeh while in transit)
+    // Rack-focus DoF toward the arriving or inspected island
     const dof = dofRef.current;
     const focusUniform = dof?.circleOfConfusionMaterial?.uniforms?.focusDistance;
     if (focusUniform) {
-      const idx = Math.max(
-        0,
-        Math.min(ISLAND_WAYPOINTS_3D.length - 1, highlightedIslandRef.current)
-      );
+      const idx = isInspecting
+        ? inspectedIslandIndex!
+        : Math.max(0, Math.min(ISLAND_WAYPOINTS_3D.length - 1, highlightedIslandRef.current));
       const wp = ISLAND_WAYPOINTS_3D[idx];
       if (isCredits) {
         _islandWorld.set(
@@ -200,7 +354,7 @@ function FlightCameraRig({
       if (typeof dof.bokehScale === 'number') {
         const vel = scrollVelocityRef ? Math.abs(scrollVelocityRef.current) : 0;
         const transitBoost = dollyActive ? 1.1 : Math.min(1.0, vel / 28) * 0.85;
-        const targetBokeh = isCredits ? 0.9 : 1.45 + transitBoost;
+        const targetBokeh = isCredits ? 0.9 : isInspecting ? 1.15 : 1.45 + transitBoost;
         dof.bokehScale = THREE.MathUtils.damp(dof.bokehScale, targetBokeh, 4.0, delta);
       }
     }
@@ -210,7 +364,13 @@ function FlightCameraRig({
       document.body.dataset.dreamIsland = String(pose.islandIndex);
     }
 
-    const mode = isCredits ? 'pullback' : dollyActive ? 'dolly-zoom' : 'flight';
+    const mode = isCredits
+      ? 'pullback'
+      : dollyActive
+      ? 'dolly-zoom'
+      : isInspecting
+      ? 'inspect'
+      : 'flight';
     if (mode !== lastCameraModeRef.current) {
       lastCameraModeRef.current = mode;
       document.body.dataset.cameraMode = mode;
@@ -222,7 +382,7 @@ function FlightCameraRig({
 
 /**
  * Software-WebGL frame pacer: waits for CPU draw completion via WebGL2 fenceSync
- * and pauses 80ms before requesting the next frame so Chromium stays responsive.
+ * and pauses 90ms before requesting the next frame so Chromium stays responsive.
  */
 function SoftwareFramePacer({ paused }: { paused: boolean }) {
   const { gl, invalidate } = useThree();
@@ -243,7 +403,9 @@ function SoftwareFramePacer({ paused }: { paused: boolean }) {
             if (sync) context.deleteSync(sync);
             return;
           }
-          const status = sync ? context.getSyncParameter(sync, context.SYNC_STATUS) : context.SIGNALED;
+          const status = sync
+            ? context.getSyncParameter(sync, context.SYNC_STATUS)
+            : context.SIGNALED;
           if (status === context.UNSIGNALED) {
             timerId = window.setTimeout(poll, 8);
           } else {
@@ -352,11 +514,80 @@ function WeatherAtmosphereRig({
   return null;
 }
 
+/**
+ * 3. Velocity Lens driver (ChromaticAberration + AfterimagePass; hardware GPU only).
+ */
+function VelocityLensRig({
+  enabled,
+  scrollVelocityRef,
+  chromaticRef,
+  afterimagePass,
+}: {
+  enabled: boolean;
+  scrollVelocityRef?: React.MutableRefObject<number>;
+  chromaticRef: React.MutableRefObject<ChromaticAberrationEffect | null>;
+  afterimagePass: VelocityAfterimagePass | null;
+}) {
+  useFrame(() => {
+    if (!enabled) return;
+    const absVel = scrollVelocityRef ? Math.abs(scrollVelocityRef.current) : 0;
+    const caOff = computeChromaticAberrationOffset(absVel);
+    if (chromaticRef.current) {
+      chromaticRef.current.offset.set(caOff, caOff);
+    }
+    if (afterimagePass) {
+      afterimagePass.setVelocity(absVel);
+    }
+  });
+
+  return null;
+}
+
+/**
+ * 7. Rolling FPS adaptive quality controller (hardware GPU only; exposes data-quality on body).
+ */
+function AdaptiveQualityRig({
+  isSoftwareGl,
+  qualityTier,
+  onTierChange,
+}: {
+  isSoftwareGl: boolean;
+  qualityTier: QualityTier;
+  onTierChange: (tier: QualityTier) => void;
+}) {
+  const { gl } = useThree();
+  const stateRef = useRef(createAdaptiveQualityState());
+
+  useEffect(() => {
+    document.body.dataset.quality = isSoftwareGl ? 'software' : qualityTier;
+    if (!isSoftwareGl && typeof window !== 'undefined') {
+      const cap = QUALITY_TIER_SETTINGS[qualityTier].dprCap;
+      const nextDpr = Math.min(window.devicePixelRatio || 1, cap);
+      gl.setPixelRatio(nextDpr);
+    }
+  }, [gl, isSoftwareGl, qualityTier]);
+
+  useFrame((_, rawDelta) => {
+    if (isSoftwareGl || rawDelta <= 0 || rawDelta > 0.5) return;
+    const fps = 1 / Math.max(rawDelta, 1 / 240);
+    const next = stepAdaptiveQuality(stateRef.current, fps, rawDelta);
+    stateRef.current = next;
+    if (next.tier !== qualityTier) {
+      onTierChange(next.tier);
+    }
+  });
+
+  return null;
+}
+
 interface DreamSceneCanvasProps {
   flightProgressRef: React.MutableRefObject<number>;
   highlightedIslandRef: React.MutableRefObject<number>;
   scrollVelocityRef?: React.MutableRefObject<number>;
   hoveredIslandRef?: React.MutableRefObject<number>;
+  inspectedIslandIndex?: number | null;
+  soundEnabled?: boolean;
+  activeBoundary?: string | null;
   lucidMode?: boolean;
   activeChapterId?: string;
   showingPreloader?: boolean;
@@ -368,6 +599,9 @@ export default function DreamSceneCanvas({
   highlightedIslandRef,
   scrollVelocityRef,
   hoveredIslandRef,
+  inspectedIslandIndex = null,
+  soundEnabled = false,
+  activeBoundary = null,
   lucidMode = false,
   activeChapterId = 'operator',
   showingPreloader = false,
@@ -377,11 +611,25 @@ export default function DreamSceneCanvas({
   const [tabHidden, setTabHidden] = useState<boolean>(
     () => typeof document !== 'undefined' && document.hidden
   );
+  const [qualityTier, setQualityTier] = useState<QualityTier>('high');
 
   const dofRef = useRef<DoFUniformsLike | null>(null);
+  const chromaticRef = useRef<ChromaticAberrationEffect | null>(null);
   const hemiLightRef = useRef<THREE.HemisphereLight | null>(null);
   const keyLightRef = useRef<THREE.DirectionalLight | null>(null);
   const rimLightRef = useRef<THREE.DirectionalLight | null>(null);
+
+  const chromaticOffset = useMemo(() => new THREE.Vector2(0, 0), []);
+  const afterimagePass = useMemo(
+    () => (isSoftwareGl ? null : new VelocityAfterimagePass()),
+    [isSoftwareGl]
+  );
+
+  useEffect(() => {
+    return () => {
+      afterimagePass?.dispose();
+    };
+  }, [afterimagePass]);
 
   const weatherPalette = useMemo(
     () => resolveWeatherPalette(activeChapterId, lucidMode, showingPreloader),
@@ -395,10 +643,11 @@ export default function DreamSceneCanvas({
   }, []);
 
   const frameloop = tabHidden ? 'never' : isSoftwareGl ? 'demand' : 'always';
+  const qualitySettings = QUALITY_TIER_SETTINGS[qualityTier];
 
   return (
     <Canvas
-      dpr={isSoftwareGl ? 1 : [1, 1.75]}
+      dpr={isSoftwareGl ? 1 : [1, qualitySettings.dprCap]}
       frameloop={frameloop}
       camera={{ position: [-0.75, 14.75, 10.8], fov: BASE_CAMERA_FOV, near: 0.2, far: 140 }}
       gl={{
@@ -447,11 +696,14 @@ export default function DreamSceneCanvas({
       <ArchipelagoIslands
         highlightedIslandRef={highlightedIslandRef}
         hoveredIslandRef={hoveredIslandRef}
+        inspectedIslandIndex={inspectedIslandIndex}
         revealAll={activeChapterId === 'credits'}
         lucidMode={lucidMode}
       />
+      <CreditsConstellation active={activeChapterId === 'credits'} lucidMode={lucidMode} />
       <CloudSprites scrollVelocityRef={scrollVelocityRef} />
-      <GoldDust />
+      <CloudCorridorGates activeBoundary={activeBoundary} />
+      <GoldDust lucidMode={lucidMode} soundEnabled={soundEnabled} />
 
       <WeatherAtmosphereRig
         weatherPalette={weatherPalette}
@@ -465,29 +717,59 @@ export default function DreamSceneCanvas({
         flightProgressRef={flightProgressRef}
         highlightedIslandRef={highlightedIslandRef}
         activeChapterId={activeChapterId}
+        inspectedIslandIndex={inspectedIslandIndex}
         dofRef={dofRef}
         scrollVelocityRef={scrollVelocityRef}
       />
+      <AdaptiveQualityRig
+        isSoftwareGl={isSoftwareGl}
+        qualityTier={qualityTier}
+        onTierChange={setQualityTier}
+      />
+
+      {!isSoftwareGl && (
+        <VelocityLensRig
+          enabled={!tabHidden}
+          scrollVelocityRef={scrollVelocityRef}
+          chromaticRef={chromaticRef}
+          afterimagePass={afterimagePass}
+        />
+      )}
 
       {isSoftwareGl && <SoftwareFramePacer paused={tabHidden} />}
 
-      {/* Subtle Bloom + Rack-Focus Depth-of-Field on desktop hardware GPUs only */}
+      {/* Hardware GPU Post-Processing: VelocityAfterimagePass -> Bloom -> Rack-Focus DoF -> Velocity ChromaticAberration */}
       {!isSoftwareGl && (
         <EffectComposer multisampling={0}>
-          <Bloom
-            mipmapBlur
-            intensity={0.28}
-            luminanceThreshold={0.92}
-            luminanceSmoothing={0.24}
-          />
-          <DepthOfField
-            ref={(instance: unknown) => {
-              dofRef.current = (instance as DoFUniformsLike | null) ?? null;
-            }}
-            focusDistance={0.075}
-            focalLength={0.09}
-            bokehScale={1.45}
-            height={360}
+          {afterimagePass ? <primitive object={afterimagePass} /> : <></>}
+          {qualitySettings.bloomEnabled ? (
+            <Bloom
+              mipmapBlur
+              intensity={0.28}
+              luminanceThreshold={0.92}
+              luminanceSmoothing={0.24}
+            />
+          ) : (
+            <></>
+          )}
+          {qualitySettings.dofEnabled ? (
+            <DepthOfField
+              ref={(instance: unknown) => {
+                dofRef.current = (instance as DoFUniformsLike | null) ?? null;
+              }}
+              focusDistance={0.075}
+              focalLength={0.09}
+              bokehScale={1.45}
+              height={360}
+            />
+          ) : (
+            <></>
+          )}
+          <ChromaticAberration
+            ref={chromaticRef}
+            offset={chromaticOffset}
+            radialModulation={false}
+            modulationOffset={0.15}
           />
         </EffectComposer>
       )}

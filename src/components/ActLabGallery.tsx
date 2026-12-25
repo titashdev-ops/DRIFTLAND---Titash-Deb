@@ -61,13 +61,14 @@ export function ActLabGallery({
         <div className="grid items-center gap-10 lg:grid-cols-12 lg:gap-12">
           <div className="lg:col-span-6">
             <MaskedReveal delay={0.08}>
-              <p className="font-mono-label text-[11px] tracking-[0.16em] text-[#23283B]/74">
+              <p data-lucid-scope="ink" className="font-mono-label text-[11px] tracking-[0.16em] text-[#23283B]/74">
                 Act IV · 360 m
               </p>
             </MaskedReveal>
 
             <h2
               id="heading-lab"
+              data-lucid-scope="ink"
               className="font-display mt-4 text-[clamp(1.95rem,3.6vw,3.1rem)] font-bold leading-[1.08] tracking-[-0.03em] text-[#23283B]"
             >
               <MaskedReveal delay={0} splitLines weightShift maxWordsPerLine={2}>
@@ -76,7 +77,7 @@ export function ActLabGallery({
             </h2>
 
             <MaskedReveal delay={0.12} className="mt-5">
-              <p className="max-w-[52ch] text-base leading-[1.7] text-[#23283B]/78">
+              <p data-lucid-scope="ink" className="max-w-[52ch] text-base leading-[1.7] text-[#23283B]/78">
                 Working notes, repo links, and build logs.
               </p>
             </MaskedReveal>
@@ -102,7 +103,7 @@ export function ActLabGallery({
                   <ArrowRight className="h-4 w-4" aria-hidden="true" />
                 </button>
               </div>
-              <span className="font-mono-label text-[11px] text-[#23283B]/72">
+              <span data-lucid-scope="ink" className="font-mono-label text-[11px] text-[#23283B]/72">
                 Horizontal scroll · 3 notes
               </span>
             </div>
@@ -150,8 +151,9 @@ export function ActLabGallery({
           data-testid="lab-drift-gallery"
           data-motion-tier="scenic"
           data-scroll-skew="true"
+          data-lucid-scope="scroll-track"
           aria-label="Act IV horizontal drift gallery"
-          className="lab-drift-scroll mt-12 flex snap-x snap-mandatory gap-6 overflow-x-auto pb-5 pt-2"
+          className="mt-12 flex snap-x snap-mandatory gap-6 overflow-x-auto pb-5 pt-2"
         >
           {LAB_GALLERY_ITEMS.map((item, idx) => {
             const dotColor = accentDotColor(item.accent);
@@ -231,6 +233,7 @@ export function ActLabGallery({
         <div className="mt-8 flex flex-wrap items-center justify-between gap-4 border-t border-[#23283B]/10 pt-6">
           <p
             data-testid="lab-footnote"
+            data-lucid-scope="ink"
             className="font-mono-label text-[12px] tracking-[0.04em] text-[#23283B]/74"
           >
             {LAB_FOOTNOTE}
@@ -238,6 +241,7 @@ export function ActLabGallery({
           <button
             type="button"
             data-motion-tier="micro"
+            data-lucid-scope="ink"
             onClick={onScrollToOffers}
             className="motion-link shrink-0 gap-1.5 whitespace-nowrap pb-0.5 text-sm font-medium text-[#23283B] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#23283B]"
           >

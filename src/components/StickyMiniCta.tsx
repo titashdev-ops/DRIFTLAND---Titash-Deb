@@ -29,7 +29,7 @@ export function StickyMiniCta({ visible, onStartProject }: StickyMiniCtaProps) {
           onClick={onStartProject}
           data-testid="sticky-mini-cta"
           data-motion-tier="micro"
-          aria-label="Start a project — open 3-field brief"
+          aria-label="Start a project: open 3-field brief"
           className="motion-press inline-flex min-h-[42px] items-center gap-1.5 whitespace-nowrap rounded-full bg-[#FF7A59] px-4 py-2 text-xs font-semibold text-[#23283B] shadow-[0_10px_28px_-10px_rgba(35,40,59,0.42)] ring-1 ring-[#23283B]/14 hover:bg-[#f26846] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#23283B] sm:px-5 sm:text-sm"
         >
           <span>Start a project</span>

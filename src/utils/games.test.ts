@@ -7,12 +7,15 @@ import {
   LUMEN_BONUS_PER_GAME,
   SCHEMA_GUARDIAN_END_COPY,
   SIGNAL_STORM_END_COPY,
+  computeComboMultiplier,
   computeLumenTotal,
   evaluateClaimCrossGate,
   evaluateClaimTap,
   evaluateSignalMove,
+  formatComboMultiplier,
   generateClaimBlob,
   generateSignalCard,
+  isPerfectGameRun,
   markGameCompleted,
   readBestScore,
   resolveSignalGate,
@@ -34,7 +37,7 @@ function createMemoryStorage(): StorageLike {
 test('game constants match the 30-second, +15 Lumen, and caption spec', () => {
   assert.equal(GAME_DURATION_SECONDS, 30);
   assert.equal(LUMEN_BONUS_PER_GAME, 15);
-  assert.equal(GAME_FUN_CAPTION, 'Scores are for fun — not benchmarks.');
+  assert.equal(GAME_FUN_CAPTION, 'Scores are for fun, not benchmarks.');
   assert.equal(SIGNAL_STORM_END_COPY, '220–250 real cases a month. This is that reflex.');
   assert.equal(SCHEMA_GUARDIAN_END_COPY, 'One claim, one source, one confidence.');
 });
@@ -176,4 +179,30 @@ test('Schema Guardian evaluates tap and gate-cross accurately', () => {
   assert.equal(blockValid.isGood, false);
   assert.equal(blockValid.missAdded, true);
   assert.equal(blockValid.nextStreak, 0);
+});
+
+test('combo multiplier scales cleanly with streak and perfect run detects zero-miss completion', () => {
+  assert.equal(computeComboMultiplier(0), 1);
+  assert.equal(computeComboMultiplier(1), 1);
+  assert.equal(formatComboMultiplier(1), '1.0×');
+  assert.equal(formatComboMultiplier(3), '1.4×');
+  assert.equal(formatComboMultiplier(6), '2.0×');
+  assert.equal(formatComboMultiplier(12), '2.0×');
+
+  assert.equal(
+    isPerfectGameRun({ misses: 0, completed: true, handledCount: 8 }),
+    true
+  );
+  assert.equal(
+    isPerfectGameRun({ misses: 1, completed: true, handledCount: 8 }),
+    false
+  );
+  assert.equal(
+    isPerfectGameRun({ misses: 0, completed: false, handledCount: 8 }),
+    false
+  );
+  assert.equal(
+    isPerfectGameRun({ misses: 0, completed: true, handledCount: 0 }),
+    false
+  );
 });

@@ -223,3 +223,241 @@ export const GAME_JUICE = {
   catchParticleCount: 12,
   scorePopScale: 1.28,
 } as const;
+
+/**
+ * 1. Cloud-corridor act boundaries (only trigger once on downward transition; never on scroll-up re-entry).
+ */
+export const ACT_ORDER = ['operator', 'builder', 'systems', 'lab', 'credits'] as const;
+export type ActOrderId = (typeof ACT_ORDER)[number];
+
+export interface ActBoundaryResult {
+  triggered: boolean;
+  boundaryId: string | null;
+}
+
+export function resolveActBoundaryTransition(
+  prevAct: string,
+  nextAct: string,
+  crossedBoundaries: Set<string>
+): ActBoundaryResult {
+  const prevIdx = ACT_ORDER.indexOf(prevAct as ActOrderId);
+  const nextIdx = ACT_ORDER.indexOf(nextAct as ActOrderId);
+  if (prevIdx < 0 || nextIdx <= prevIdx) {
+    return { triggered: false, boundaryId: null };
+  }
+  const entryFrom = ACT_ORDER[nextIdx - 1];
+  const boundaryId = `${entryFrom}->${nextAct}`;
+  if (crossedBoundaries.has(boundaryId)) {
+    return { triggered: false, boundaryId: null };
+  }
+  crossedBoundaries.add(boundaryId);
+  return { triggered: true, boundaryId };
+}
+
+/**
+ * 2. Island Exploded View spring config (260 / 22) and per-island Space Mono layer labels.
+ */
+export const EXPLODED_SPRING = {
+  stiffness: 260,
+  damping: 22,
+} as const;
+
+export interface IslandInspectPart {
+  label: string;
+  offsetY: number;
+  labelAnchor: [number, number, number];
+}
+
+export const ISLAND_INSPECT_LAYERS: readonly (readonly IslandInspectPart[])[] = [
+  // 0: BusFactor.fyi
+  [
+    { label: 'repo snapshot', offsetY: -0.35, labelAnchor: [2.25, -0.35, 0.2] },
+    { label: 'ownership graph', offsetY: 1.2, labelAnchor: [-1.6, 0.85, 0.45] },
+    { label: 'risk read model', offsetY: 2.45, labelAnchor: [1.65, 1.45, -0.1] },
+  ],
+  // 1: AI Growth Engine
+  [
+    { label: 'signal intake', offsetY: -0.35, labelAnchor: [-2.15, -0.3, 0.2] },
+    { label: 'proof surface', offsetY: 1.0, labelAnchor: [1.65, 0.5, 0.5] },
+    { label: 'audit pipeline', offsetY: 2.1, labelAnchor: [-1.55, 1.65, 0.15] },
+    { label: 'growth turbine', offsetY: 3.15, labelAnchor: [1.45, 2.35, 0.35] },
+  ],
+  // 2: ClientOS + CareerOS
+  [
+    { label: 'fact ledger', offsetY: -0.35, labelAnchor: [2.3, -0.3, 0.15] },
+    { label: 'event log', offsetY: 1.25, labelAnchor: [-1.85, 0.9, 0.35] },
+    { label: 'scoping bridge', offsetY: 2.5, labelAnchor: [0.15, 1.35, 0.4] },
+  ],
+  // 3: Physio Suite
+  [
+    { label: 'camera frame', offsetY: -0.35, labelAnchor: [-2.15, -0.3, 0.2] },
+    { label: 'on-device pose', offsetY: 1.15, labelAnchor: [1.55, 0.75, 0.4] },
+    { label: 'kinetic loop', offsetY: 2.35, labelAnchor: [-1.65, 0.95, 0.45] },
+  ],
+  // 4: CNC Microfactory
+  [
+    { label: 'wedge spec', offsetY: -0.35, labelAnchor: [2.25, -0.3, 0.15] },
+    { label: 'cnc cell', offsetY: 1.2, labelAnchor: [-1.75, 0.85, 0.25] },
+    { label: 'export gantry', offsetY: 2.45, labelAnchor: [1.65, 1.75, -0.15] },
+  ],
+  // 5: Venture Lab
+  [
+    { label: 'research corpus', offsetY: -0.35, labelAnchor: [-2.15, -0.3, 0.2] },
+    { label: 'thesis lens', offsetY: 1.2, labelAnchor: [1.55, 1.05, 0.25] },
+    { label: 'deal beacon', offsetY: 2.45, labelAnchor: [-1.45, 2.3, 0.15] },
+  ],
+] as const;
+
+/**
+ * 3. Velocity Lens post-processing formulas (Hardware GPU only).
+ */
+export function computeChromaticAberrationOffset(velocityAbs: number): number {
+  if (!Number.isFinite(velocityAbs)) return 0;
+  return Math.min(0.0015, Math.max(0, Math.abs(velocityAbs) * 0.00004));
+}
+
+export function computeAfterimageDamp(velocityAbs: number): number {
+  if (!Number.isFinite(velocityAbs)) return 0;
+  return Math.abs(velocityAbs) > 40 ? 0.55 : 0;
+}
+
+/**
+ * 4. Lucid Gravity Flip: 0 -> pi Z rotation over 2.5s and upward dust flow; revert on exit.
+ */
+export const LUCID_GRAVITY_FLIP_SECONDS = 2.5;
+
+export function advanceGravityFlip(
+  currentProgress: number,
+  lucidMode: boolean,
+  dtSeconds: number,
+  durationSeconds = LUCID_GRAVITY_FLIP_SECONDS
+): { progress: number; rotationZ: number; dustBlend: number } {
+  const safeCurrent = Math.max(0, Math.min(1, Number.isFinite(currentProgress) ? currentProgress : 0));
+  const dt = Math.max(0, Number.isFinite(dtSeconds) ? dtSeconds : 0);
+  const step = durationSeconds > 0 ? dt / durationSeconds : 1;
+  const next = lucidMode
+    ? Math.min(1, safeCurrent + step)
+    : Math.max(0, safeCurrent - step);
+  const smooth = next * next * (3 - 2 * next);
+  return {
+    progress: next,
+    rotationZ: Math.PI * smooth,
+    dustBlend: smooth,
+  };
+}
+
+/**
+ * 5. Credits Constellation Line2 dashoffset envelope over 1.8s.
+ */
+export const CONSTELLATION_DRAW_SECONDS = 1.8;
+
+export function computeConstellationDashState(
+  progress01: number,
+  totalLength: number
+): { dashSize: number; gapSize: number; dashOffset: number; opacity: number } {
+  const t = Math.max(0, Math.min(1, Number.isFinite(progress01) ? progress01 : 0));
+  const safeLen = Math.max(0.001, Number.isFinite(totalLength) ? totalLength : 1);
+  const eased = t * t * (3 - 2 * t);
+  const dashOffset = eased >= 0.999 ? 0 : safeLen * (1 - eased) + 0.02;
+  return {
+    dashSize: safeLen,
+    gapSize: safeLen + 2,
+    dashOffset,
+    opacity: t <= 0.01 ? 0 : Math.min(0.95, 0.35 + eased * 0.6),
+  };
+}
+
+/**
+ * 6. Sound-reactive gold dust size modulation (+-20% around 1.0 when enabled).
+ */
+export function computeAudioDustScale(amplitude01: number, soundEnabled: boolean): number {
+  if (!soundEnabled) return 1.0;
+  const clamped = Math.max(0, Math.min(1, Number.isFinite(amplitude01) ? amplitude01 : 0));
+  return 0.8 + clamped * 0.4;
+}
+
+/**
+ * 7. Adaptive Quality rolling FPS state machine:
+ *    <48fps for 3s -> drop DoF, then bloom, then dpr to 1.
+ *    >56fps for 5s -> restore step-by-step.
+ */
+export type QualityTier = 'high' | 'no-dof' | 'no-bloom' | 'dpr-1';
+
+export const QUALITY_TIER_ORDER: readonly QualityTier[] = [
+  'high',
+  'no-dof',
+  'no-bloom',
+  'dpr-1',
+];
+
+export const QUALITY_TIER_SETTINGS: Record<
+  QualityTier,
+  { dofEnabled: boolean; bloomEnabled: boolean; dprCap: number }
+> = {
+  high: { dofEnabled: true, bloomEnabled: true, dprCap: 1.75 },
+  'no-dof': { dofEnabled: false, bloomEnabled: true, dprCap: 1.75 },
+  'no-bloom': { dofEnabled: false, bloomEnabled: false, dprCap: 1.75 },
+  'dpr-1': { dofEnabled: false, bloomEnabled: false, dprCap: 1.0 },
+};
+
+export interface AdaptiveQualityState {
+  tier: QualityTier;
+  rollingFps: number;
+  lowFpsSeconds: number;
+  highFpsSeconds: number;
+}
+
+export function createAdaptiveQualityState(): AdaptiveQualityState {
+  return {
+    tier: 'high',
+    rollingFps: 60,
+    lowFpsSeconds: 0,
+    highFpsSeconds: 0,
+  };
+}
+
+export function stepAdaptiveQuality(
+  state: AdaptiveQualityState,
+  fpsSample: number,
+  dtSeconds: number
+): AdaptiveQualityState {
+  if (!Number.isFinite(fpsSample) || fpsSample <= 0 || !Number.isFinite(dtSeconds) || dtSeconds <= 0) {
+    return state;
+  }
+  // Smooth rolling FPS (EMA ~0.6s window)
+  const clampedSample = Math.max(5, Math.min(240, fpsSample));
+  const blend = Math.min(1, dtSeconds * 3.5);
+  const rollingFps = state.rollingFps + (clampedSample - state.rollingFps) * blend;
+
+  const idx = QUALITY_TIER_ORDER.indexOf(state.tier);
+  let lowFpsSeconds = state.lowFpsSeconds;
+  let highFpsSeconds = state.highFpsSeconds;
+  let tier = state.tier;
+
+  if (rollingFps < 48) {
+    highFpsSeconds = 0;
+    lowFpsSeconds += dtSeconds;
+    if (lowFpsSeconds >= 3.0 && idx < QUALITY_TIER_ORDER.length - 1) {
+      tier = QUALITY_TIER_ORDER[idx + 1];
+      lowFpsSeconds = 0;
+    }
+  } else if (rollingFps > 56) {
+    lowFpsSeconds = 0;
+    highFpsSeconds += dtSeconds;
+    if (highFpsSeconds >= 5.0 && idx > 0) {
+      tier = QUALITY_TIER_ORDER[idx - 1];
+      highFpsSeconds = 0;
+    }
+  } else {
+    lowFpsSeconds = 0;
+    highFpsSeconds = 0;
+  }
+
+  return {
+    tier,
+    rollingFps,
+    lowFpsSeconds,
+    highFpsSeconds,
+  };
+}
+

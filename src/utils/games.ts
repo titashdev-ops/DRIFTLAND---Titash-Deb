@@ -16,13 +16,17 @@ export {
   writeLumenState,
   markGameCompleted,
   computeLumenTotal,
+  computeComboMultiplier,
+  formatComboMultiplier,
+  isPerfectGameRun,
   type ArcadeGameId,
+  type GameCompletionMeta,
   type LumenCompletionState,
   type StorageLike,
 } from './gameMeta';
 
 /* ============================================================================
- * 1. SIGNAL STORM — Pure Game Logic
+ * 1. SIGNAL STORM: Pure Game Logic
  * ============================================================================ */
 
 export type IssueType = 'licensing' | 'access' | 'configuration' | 'application' | 'account';
@@ -125,7 +129,7 @@ export function generateSignalCard(
       flags.push('Known SOP');
     }
   } else {
-    // ESCALATE case (high impact or SLA risk — takes precedence even over cross-system/SOP)
+    // ESCALATE case (high impact or SLA risk: takes precedence even over cross-system/SOP)
     if (rng() < 0.5) {
       highImpact = true;
       flags.push('High impact');
@@ -207,7 +211,7 @@ export function getSignalFallDurationMs(elapsedSeconds: number): number {
 }
 
 /* ============================================================================
- * 2. SCHEMA GUARDIAN — Pure Game Logic
+ * 2. SCHEMA GUARDIAN: Pure Game Logic
  * ============================================================================ */
 
 export type ClaimValidity = 'VALID' | 'INVALID';

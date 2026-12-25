@@ -5,7 +5,8 @@ export type FunnelEventName =
   | 'wisp_collect'
   | 'game_complete'
   | 'brief_open'
-  | 'contact_click';
+  | 'contact_click'
+  | 'error_boundary';
 
 export type AnalyticsPayload = Record<string, string | number | boolean>;
 

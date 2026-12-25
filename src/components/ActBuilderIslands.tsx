@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, ArrowUpRight, Mail } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpRight, Layers, Mail } from 'lucide-react';
 import {
   BUILDER_ISLANDS,
   type BuilderIslandChapter,
@@ -13,9 +13,12 @@ import { MagneticCta } from './MagneticCta';
 
 interface ActBuilderIslandsProps {
   activeIslandIndex: number;
+  inspectedIslandIndex: number | null;
+  canInspectDiorama?: boolean;
   collectedWisps: readonly WispId[];
   onCollectWisp: (wispId: WispId) => void;
   onJumpToIsland: (id: BuilderIslandId) => void;
+  onToggleInspect: (islandIndex: number) => void;
   onHoverIsland?: (islandIndex: number) => void;
   onNavigate: (id: ChapterId) => void;
 }
@@ -36,9 +39,12 @@ function honestyDotColor(accent: BuilderIslandChapter['accentColor']): string {
 
 export function ActBuilderIslands({
   activeIslandIndex,
+  inspectedIslandIndex,
+  canInspectDiorama = false,
   collectedWisps,
   onCollectWisp,
   onJumpToIsland,
+  onToggleInspect,
   onHoverIsland,
   onNavigate,
 }: ActBuilderIslandsProps) {
@@ -52,12 +58,13 @@ export function ActBuilderIslands({
       <div className="mx-auto max-w-[1280px] px-5 sm:px-8">
         <div className="max-w-2xl">
           <MaskedReveal delay={0.08}>
-            <p className="font-mono-label text-[11px] tracking-[0.16em] text-[#23283B]/74">
+            <p data-lucid-scope="ink" className="font-mono-label text-[11px] tracking-[0.16em] text-[#23283B]/74">
               Act II · 920 m
             </p>
           </MaskedReveal>
           <h2
             id="heading-builder"
+            data-lucid-scope="ink"
             className="font-display mt-3 text-[clamp(2rem,4vw,3.3rem)] font-bold leading-[1.08] tracking-[-0.03em] text-[#23283B]"
           >
             <MaskedReveal delay={0} splitLines weightShift maxWordsPerLine={2}>
@@ -65,7 +72,7 @@ export function ActBuilderIslands({
             </MaskedReveal>
           </h2>
           <MaskedReveal delay={0.12} className="mt-4">
-            <p className="max-w-[54ch] text-base leading-[1.7] text-[#23283B]/76">
+            <p data-lucid-scope="ink" className="max-w-[54ch] text-base leading-[1.7] text-[#23283B]/76">
               Six projects. One status chip and real links per entry.
             </p>
           </MaskedReveal>
@@ -137,12 +144,12 @@ export function ActBuilderIslands({
                         : 'ring-1 ring-[#23283B]/8'
                     }`}
                   >
-                    {/* Index + single honesty label per island */}
+                    {/* Index + inspect control + single honesty label per island */}
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <span className="font-mono-label text-[11px] tracking-[0.14em] text-[#23283B]/72">
                         Island {island.numberLabel} · 06
                       </span>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2.5">
                         {island.id === 'busfactor' && (
                           <WispOrb
                             wispId="wisp-act-2"
@@ -150,6 +157,31 @@ export function ActBuilderIslands({
                             onCollect={onCollectWisp}
                             className="-my-2"
                           />
+                        )}
+                        {canInspectDiorama && (
+                          <button
+                            type="button"
+                            data-testid={`inspect-btn-${island.id}`}
+                            data-motion-tier="micro"
+                            data-exploded={inspectedIslandIndex === island.islandIndex ? 'true' : 'false'}
+                            aria-pressed={inspectedIslandIndex === island.islandIndex}
+                            aria-label={
+                              inspectedIslandIndex === island.islandIndex
+                                ? `Collapse ${island.title} layers`
+                                : `Inspect ${island.title} layers`
+                            }
+                            onClick={() => onToggleInspect(island.islandIndex)}
+                            className={`motion-press font-mono-label inline-flex min-h-[32px] items-center gap-1.5 rounded-lg px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.1em] ring-1 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#23283B] ${
+                              inspectedIslandIndex === island.islandIndex
+                                ? 'bg-[#23283B] text-[#FBFAF7] ring-[#23283B]'
+                                : 'bg-[#EAF2FF]/80 text-[#23283B] ring-[#23283B]/15 hover:bg-[#EAF2FF]'
+                            }`}
+                          >
+                            <Layers className="h-3 w-3" aria-hidden="true" />
+                            <span>
+                              {inspectedIslandIndex === island.islandIndex ? 'Collapse' : 'Inspect'}
+                            </span>
+                          </button>
                         )}
                         <span
                           data-testid={`honesty-label-${island.id}`}

@@ -3,6 +3,7 @@ import { motion, AnimatePresence, useReducedMotion } from 'motion/react';
 import {
   ArrowDown,
   ArrowRight,
+  Flame,
   RotateCcw,
   Send,
   Sparkles,
@@ -13,11 +14,14 @@ import {
   SIGNAL_STORM_BEST_KEY,
   SIGNAL_STORM_END_COPY,
   evaluateSignalMove,
+  formatComboMultiplier,
   generateSignalCard,
   getSignalFallDurationMs,
   getSignalSpawnIntervalMs,
+  isPerfectGameRun,
   readBestScore,
   saveBestScore,
+  type GameCompletionMeta,
   type GateAction,
   type IssueType,
   type SignalIncidentCard,
@@ -28,7 +32,7 @@ import { driftAudio } from '../../utils/audio';
 interface SignalStormGameProps {
   id?: string;
   lumenAwarded: boolean;
-  onComplete: (score: number) => number;
+  onComplete: (score: number, meta?: GameCompletionMeta) => number;
   onSkip: () => void;
 }
 
@@ -117,6 +121,8 @@ export function SignalStormGame({
   );
   const [streak, setStreak] = useState<number>(0);
   const [maxStreak, setMaxStreak] = useState<number>(0);
+  const [misses, setMisses] = useState<number>(0);
+  const [isPerfectEnd, setIsPerfectEnd] = useState<boolean>(false);
   const [kbBonuses, setKbBonuses] = useState<number>(0);
   const [lastBonusGained, setLastBonusGained] = useState<number>(0);
   const [planes, setPlanes] = useState<ActivePlane[]>([]);
@@ -137,6 +143,8 @@ export function SignalStormGame({
   const scoreRef = useRef<number>(0);
   const streakRef = useRef<number>(0);
   const maxStreakRef = useRef<number>(0);
+  const missesRef = useRef<number>(0);
+  const handledCountRef = useRef<number>(0);
   const kbCountRef = useRef<number>(0);
   const solvedTypesRef = useRef<Set<IssueType>>(new Set());
   const nextCardIdRef = useRef<number>(1);
@@ -197,7 +205,13 @@ export function SignalStormGame({
     const finalScore = scoreRef.current;
     const saved = saveBestScore(SIGNAL_STORM_BEST_KEY, finalScore, safeStorage());
     setBestScore(saved);
-    const bonus = onComplete(finalScore);
+    const meta: GameCompletionMeta = {
+      misses: missesRef.current,
+      completed: true,
+      handledCount: handledCountRef.current,
+    };
+    setIsPerfectEnd(isPerfectGameRun(meta));
+    const bonus = onComplete(finalScore, meta);
     setLastBonusGained(bonus);
   }, [onComplete]);
 
@@ -250,6 +264,7 @@ export function SignalStormGame({
       }
 
       if (evalRes.isCorrect) {
+        handledCountRef.current += 1;
         scoreRef.current += evalRes.pointsAwarded;
         setScore(scoreRef.current);
         setScorePopTick((t) => t + 1);
@@ -292,6 +307,8 @@ export function SignalStormGame({
           yPercent: Math.max(16, Math.min(72, target.yRatio * 100)),
         });
       } else {
+        missesRef.current += 1;
+        setMisses(missesRef.current);
         setShakeTick((t) => t + 1);
         driftAudio.playGameMiss();
         setGlowGate({ action, tone: 'miss' });
@@ -317,6 +334,8 @@ export function SignalStormGame({
     scoreRef.current = 0;
     streakRef.current = 0;
     maxStreakRef.current = 0;
+    missesRef.current = 0;
+    handledCountRef.current = 0;
     kbCountRef.current = 0;
     solvedTypesRef.current = new Set();
     planesRef.current = [];
@@ -332,6 +351,8 @@ export function SignalStormGame({
     setScore(0);
     setStreak(0);
     setMaxStreak(0);
+    setMisses(0);
+    setIsPerfectEnd(false);
     setKbBonuses(0);
     setLastBonusGained(0);
     setTimeLeft(GAME_DURATION_SECONDS);
@@ -358,7 +379,6 @@ export function SignalStormGame({
         if (key === 'escape') {
           event.preventDefault();
           event.stopPropagation();
-          event.stopImmediatePropagation();
           phaseRef.current = 'idle';
           setPhase('idle');
           planesRef.current = [];
@@ -495,6 +515,8 @@ export function SignalStormGame({
             for (const p of expired) {
               planeDomRefs.current.delete(p.card.id);
             }
+            missesRef.current += expired.length;
+            setMisses(missesRef.current);
             streakRef.current = 0;
             setStreak(0);
             setShakeTick((t) => t + 1);
@@ -662,7 +684,7 @@ export function SignalStormGame({
         </div>
 
         <div className="flex flex-wrap items-center gap-3 sm:gap-5">
-          <div className="flex items-center gap-4 font-mono-label text-xs text-[#23283B]/80">
+          <div className="flex flex-wrap items-center gap-3 font-mono-label text-xs text-[#23283B]/80 sm:gap-4">
             <span>
               <strong
                 key={`ss-score-${scorePopTick}`}
@@ -674,8 +696,25 @@ export function SignalStormGame({
               </strong>{' '}
               pts
             </span>
-            <span>
-              <strong className="text-[#23283B]">{streak}×</strong>
+            <span
+              data-testid="signal-storm-streak"
+              aria-label={`Streak ${streak}, combo multiplier ${formatComboMultiplier(streak)}`}
+              className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] transition-colors ${
+                streak >= 3
+                  ? 'bg-[#F5C86B]/55 text-[#23283B] ring-1 ring-[#F5C86B]'
+                  : streak >= 1
+                  ? 'bg-[#FF7A59]/18 text-[#23283B]'
+                  : 'text-[#23283B]/74'
+              }`}
+            >
+              <Flame
+                className={`h-3.5 w-3.5 ${
+                  streak >= 2 ? 'text-[#c24222]' : 'text-[#23283B]/65'
+                }`}
+                aria-hidden="true"
+              />
+              <strong className="text-[#23283B]">{streak}</strong>
+              <span className="text-[#23283B]/76">· {formatComboMultiplier(streak)}</span>
             </span>
             <span className={timeLeft <= 6 && phase === 'playing' ? 'font-bold text-[#c24222]' : ''}>
               {timeLeft}s
@@ -874,20 +913,40 @@ export function SignalStormGame({
               initial={{ opacity: 0, scale: 0.96 }}
               animate={{ opacity: 1, scale: 1 }}
               transition={{ type: 'spring', stiffness: 320, damping: 28 }}
-              className="absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#FBFAF7]/92 px-6 text-center"
+              data-testid="signal-storm-end-card"
+              data-perfect={isPerfectEnd ? 'true' : 'false'}
+              className={`absolute inset-0 z-30 flex flex-col items-center justify-center bg-[#FBFAF7]/94 px-6 text-center ${
+                isPerfectEnd ? 'ring-2 ring-inset ring-[#F5C86B]' : ''
+              }`}
             >
-              <span className="font-mono-label inline-flex items-center gap-1.5 rounded-full bg-[#F5C86B]/55 px-3 py-1 text-[11px] font-bold text-[#23283B]">
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-                {lastBonusGained > 0
-                  ? `+${lastBonusGained} Lumen added`
-                  : lumenAwarded
-                  ? 'Lumen collected (+15)'
-                  : '+15 Lumen'}
-              </span>
+              <div className="flex flex-wrap items-center justify-center gap-2">
+                <span className="font-mono-label inline-flex items-center gap-1.5 rounded-full bg-[#F5C86B]/55 px-3 py-1 text-[11px] font-bold text-[#23283B]">
+                  <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                  {lastBonusGained > 0
+                    ? `+${lastBonusGained} Lumen added`
+                    : lumenAwarded
+                    ? 'Lumen collected (+15)'
+                    : '+15 Lumen'}
+                </span>
+                {isPerfectEnd && (
+                  <span
+                    data-testid="signal-storm-perfect-run"
+                    className="font-mono-label inline-flex items-center gap-1 rounded-full bg-[#7FD8BE]/55 px-3 py-1 text-[11px] font-bold text-[#23283B] ring-1 ring-[#23283B]/15"
+                  >
+                    <Flame className="h-3.5 w-3.5 text-[#23283B]" aria-hidden="true" />
+                    Perfect run · 0 misses
+                  </span>
+                )}
+              </div>
               <p className="font-display mt-4 max-w-[30ch] text-lg font-bold leading-snug tracking-[-0.02em] text-[#23283B] sm:text-xl">
                 {SIGNAL_STORM_END_COPY}
               </p>
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-5 font-mono-label text-xs text-[#23283B]/78">
+              {isPerfectEnd && (
+                <p className="mt-1.5 font-mono-label text-[11px] text-[#23283B]/78">
+                  Zero misses across 30s. Perfect Route earned.
+                </p>
+              )}
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-4 font-mono-label text-xs text-[#23283B]/78 sm:gap-5">
                 <span>
                   Score <strong className="text-[#23283B]">{score}</strong>
                 </span>
@@ -896,6 +955,9 @@ export function SignalStormGame({
                 </span>
                 <span>
                   Max streak <strong className="text-[#23283B]">{maxStreak}×</strong>
+                </span>
+                <span>
+                  Misses <strong className="text-[#23283B]">{misses}</strong>
                 </span>
                 <span>
                   KB bonus <strong className="text-[#23283B]">{kbBonuses}</strong>

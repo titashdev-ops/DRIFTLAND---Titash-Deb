@@ -5,6 +5,8 @@
 class DriftlandsAudioEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private analyser: AnalyserNode | null = null;
+  private analyserBins: Uint8Array<ArrayBuffer> | null = null;
   private padGain: GainNode | null = null;
   private padOscs: OscillatorNode[] = [];
   private lfoOsc: OscillatorNode | null = null;
@@ -21,13 +23,36 @@ class DriftlandsAudioEngine {
       const ctx = new AudioCtor();
       const master = ctx.createGain();
       master.gain.value = 0.0001;
-      master.connect(ctx.destination);
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 64;
+      analyser.smoothingTimeConstant = 0.82;
+      master.connect(analyser);
+      analyser.connect(ctx.destination);
       this.ctx = ctx;
       this.masterGain = master;
+      this.analyser = analyser;
+      this.analyserBins = new Uint8Array(analyser.frequencyBinCount);
       return ctx;
     } catch {
       return null;
     }
+  }
+
+  public getAmplitude(): number {
+    if (!this.enabled || !this.analyser || !this.analyserBins || !this.ctx) {
+      return 0;
+    }
+    if (this.ctx.state === 'suspended') {
+      return 0;
+    }
+    this.analyser.getByteFrequencyData(this.analyserBins);
+    let sum = 0;
+    for (let i = 0; i < this.analyserBins.length; i += 1) {
+      sum += this.analyserBins[i];
+    }
+    const mean = sum / (this.analyserBins.length * 255);
+    // Compensate low ambient pad gain (0.12) into a responsive 0..1 visual modulation envelope
+    return Math.min(1, mean * 5.2);
   }
 
   private startPad(ctx: AudioContext, master: GainNode) {

@@ -3,11 +3,13 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Titash Deb — AI-Native Product Builder</title>
+    <title>Titash Deb | AI-Native Product Builder</title>
     <meta
       name="description"
-      content="Explore DRIFTLANDS, the portfolio world of Titash Deb — turning operational discipline into calm, inspectable proof surfaces like BusFactor.fyi, ClientOS, and CareerOS."
+      content="Explore DRIFTLANDS, the portfolio world of Titash Deb: turning operational discipline into calm, inspectable proof surfaces like BusFactor.fyi, ClientOS, and CareerOS."
     />
+    <meta name="theme-color" content="#EAF2FF" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link
       rel="canonical"
       href="https://driftlands.example.com/"
@@ -15,11 +17,11 @@
 
     <!-- OpenGraph social share card -->
     <meta property="og:type" content="website" />
-    <meta property="og:site_name" content="DRIFTLANDS — Titash Deb" />
-    <meta property="og:title" content="Titash Deb — AI-Native Product Builder" />
+    <meta property="og:site_name" content="DRIFTLANDS | Titash Deb" />
+    <meta property="og:title" content="Titash Deb | AI-Native Product Builder" />
     <meta
       property="og:description"
-      content="Explore DRIFTLANDS, the portfolio world of Titash Deb — turning operational discipline into calm, inspectable proof surfaces like BusFactor.fyi, ClientOS, and CareerOS."
+      content="Explore DRIFTLANDS, the portfolio world of Titash Deb: turning operational discipline into calm, inspectable proof surfaces like BusFactor.fyi, ClientOS, and CareerOS."
     />
     <meta
       property="og:url"
@@ -39,10 +41,10 @@
 
     <!-- Twitter / X card -->
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="Titash Deb — AI-Native Product Builder" />
+    <meta name="twitter:title" content="Titash Deb | AI-Native Product Builder" />
     <meta
       name="twitter:description"
-      content="Explore DRIFTLANDS, the portfolio world of Titash Deb — turning operational discipline into calm, inspectable proof surfaces like BusFactor.fyi, ClientOS, and CareerOS."
+      content="Explore DRIFTLANDS, the portfolio world of Titash Deb: turning operational discipline into calm, inspectable proof surfaces like BusFactor.fyi, ClientOS, and CareerOS."
     />
     <meta
       name="twitter:image"
@@ -53,28 +55,45 @@
       content="Pastel floating islands drifting through a dawn sky for DRIFTLANDS by Titash Deb, AI-Native Product Builder"
     />
 
-    <!-- Schema.org Person structured data -->
+    <!-- Self-hosted subset woff2 font preloads -->
+    <link rel="preload" href="/fonts/sora-400.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/sora-600.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/unbounded-600.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/unbounded-700.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/space-mono-400.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/space-mono-700.woff2" as="font" type="font/woff2" crossorigin />
+
+    <!-- Schema.org Person + WebSite structured data -->
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",
-        "@type": "Person",
-        "name": "Titash Deb",
-        "jobTitle": "AI-Native Product Builder",
-        "url": "https://driftlands.example.com/",
-        "email": "mailto:titashdev@gmail.com",
-        "sameAs": [
-          "https://github.com/titashdev-ops",
-          "https://linkedin.com/in/titashdeb"
+        "@graph": [
+          {
+            "@type": "Person",
+            "@id": "https://driftlands.example.com/#person",
+            "name": "Titash Deb",
+            "jobTitle": "AI-Native Product Builder",
+            "url": "https://driftlands.example.com/",
+            "email": "mailto:titashdev@gmail.com",
+            "sameAs": [
+              "https://github.com/titashdev-ops",
+              "https://linkedin.com/in/titashdeb"
+            ]
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://driftlands.example.com/#website",
+            "name": "DRIFTLANDS | Titash Deb",
+            "url": "https://driftlands.example.com/",
+            "description": "Portfolio world of Titash Deb: turning operational discipline into calm, inspectable proof surfaces like BusFactor.fyi, ClientOS, and CareerOS.",
+            "inLanguage": "en",
+            "author": {
+              "@id": "https://driftlands.example.com/#person"
+            }
+          }
         ]
       }
     </script>
-
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Sora:wght@400..800&family=Space+Mono:wght@400;700&family=Unbounded:wght@500..800&display=swap"
-      rel="stylesheet"
-    />
   </head>
   <body>
     <div id="root"></div>

@@ -1,8 +1,15 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
+import { Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { ISLAND_WAYPOINTS_3D, type IslandWaypoint3D } from '../../utils/flight';
-import { computeUnfoldPose } from '../../utils/cinematics';
+import {
+  EXPLODED_SPRING,
+  ISLAND_INSPECT_LAYERS,
+  advanceGravityFlip,
+  computeUnfoldPose,
+} from '../../utils/cinematics';
+import { stepSpring, type SpringState } from '../../utils/motionSystem';
 
 const CAP_TOP_Y = 0.24;
 
@@ -210,12 +217,17 @@ function FloatingIslandBase({
 function RadarTreeDiorama({
   palette,
   speedRef,
+  explodedFactorRef,
 }: {
   palette: Palette;
   speedRef: React.MutableRefObject<number>;
+  explodedFactorRef: React.MutableRefObject<number>;
 }) {
   const dishRef = useRef<THREE.Group>(null);
   const nodesRef = useRef<THREE.Group>(null);
+  const layer0Ref = useRef<THREE.Group>(null);
+  const layer1Ref = useRef<THREE.Group>(null);
+  const layer2Ref = useRef<THREE.Group>(null);
   const timeRef = useRef(0);
 
   const dishGeo = useMemo(() => {
@@ -239,6 +251,11 @@ function RadarTreeDiorama({
     if (nodesRef.current) {
       nodesRef.current.rotation.y = t * 0.14;
     }
+    const ef = explodedFactorRef.current;
+    const layers = ISLAND_INSPECT_LAYERS[0];
+    if (layer0Ref.current) layer0Ref.current.position.y = layers[0].offsetY * ef;
+    if (layer1Ref.current) layer1Ref.current.position.y = layers[1].offsetY * ef;
+    if (layer2Ref.current) layer2Ref.current.position.y = layers[2].offsetY * ef;
   });
 
   const graphLeaves: Array<[number, number, number, 'mint' | 'lavender' | 'gold' | 'coral']> = [
@@ -253,52 +270,62 @@ function RadarTreeDiorama({
 
   return (
     <group>
-      <FloatingIslandBase radius={2.05} depth={2.25} seed={1} palette={palette} />
+      <group ref={layer0Ref}>
+        <FloatingIslandBase radius={2.05} depth={2.25} seed={1} palette={palette} />
+      </group>
 
-      {/* Radar antenna pedestal & rotating dish */}
-      <group position={[-0.68, CAP_TOP_Y, 0.18]}>
-        <mesh material={palette.ivory} position={[0, 0.16, 0]}>
-          <cylinderGeometry args={[0.38, 0.46, 0.32, 6]} />
-        </mesh>
-        <mesh material={palette.slate} position={[0, 0.56, 0]}>
-          <cylinderGeometry args={[0.09, 0.12, 0.56, 6]} />
-        </mesh>
-        <group ref={dishRef} position={[0, 0.88, 0]}>
-          <group rotation={[Math.PI * 0.28, 0, 0]}>
-            <mesh geometry={dishGeo} material={palette.ivory} />
-            <mesh material={palette.slate} position={[0, 0.28, 0]}>
-              <cylinderGeometry args={[0.025, 0.025, 0.52, 5]} />
-            </mesh>
-            <mesh material={palette.coralGlow} position={[0, 0.56, 0]}>
-              <sphereGeometry args={[0.075, 10, 10]} />
-            </mesh>
-          </group>
+      {/* Layer 1: Radar pedestal + contributor graph trunk & branches */}
+      <group ref={layer1Ref}>
+        <group position={[-0.68, CAP_TOP_Y, 0.18]}>
+          <mesh material={palette.ivory} position={[0, 0.16, 0]}>
+            <cylinderGeometry args={[0.38, 0.46, 0.32, 6]} />
+          </mesh>
+          <mesh material={palette.slate} position={[0, 0.56, 0]}>
+            <cylinderGeometry args={[0.09, 0.12, 0.56, 6]} />
+          </mesh>
+        </group>
+        <group position={[0.66, CAP_TOP_Y, -0.12]}>
+          <mesh material={palette.slate} position={[0, 0.48, 0]}>
+            <cylinderGeometry args={[0.065, 0.13, 0.96, 6]} />
+          </mesh>
+          <mesh material={palette.slate} position={[-0.22, 0.78, 0.08]} rotation={[0.15, 0, 0.65]}>
+            <cylinderGeometry args={[0.03, 0.045, 0.52, 5]} />
+          </mesh>
+          <mesh material={palette.slate} position={[0.2, 0.84, -0.06]} rotation={[-0.1, 0, -0.58]}>
+            <cylinderGeometry args={[0.03, 0.045, 0.48, 5]} />
+          </mesh>
         </group>
       </group>
 
-      {/* Contributor graph tree */}
-      <group position={[0.66, CAP_TOP_Y, -0.12]}>
-        <mesh material={palette.slate} position={[0, 0.48, 0]}>
-          <cylinderGeometry args={[0.065, 0.13, 0.96, 6]} />
-        </mesh>
-        {/* Stepped graph branches */}
-        <mesh material={palette.slate} position={[-0.22, 0.78, 0.08]} rotation={[0.15, 0, 0.65]}>
-          <cylinderGeometry args={[0.03, 0.045, 0.52, 5]} />
-        </mesh>
-        <mesh material={palette.slate} position={[0.2, 0.84, -0.06]} rotation={[-0.1, 0, -0.58]}>
-          <cylinderGeometry args={[0.03, 0.045, 0.48, 5]} />
-        </mesh>
-        <group ref={nodesRef}>
-          {graphLeaves.map(([x, y, z, tone], i) => (
-            <mesh
-              key={i}
-              material={palette[tone]}
-              position={[x, y, z]}
-              rotation={[0.3 * i, 0.6 * i, 0.2]}
-            >
-              <boxGeometry args={[0.22, 0.22, 0.22]} />
-            </mesh>
-          ))}
+      {/* Layer 2: Rotating radar dish + graph leaf nodes */}
+      <group ref={layer2Ref}>
+        <group position={[-0.68, CAP_TOP_Y, 0.18]}>
+          <group ref={dishRef} position={[0, 0.88, 0]}>
+            <group rotation={[Math.PI * 0.28, 0, 0]}>
+              <mesh geometry={dishGeo} material={palette.ivory} />
+              <mesh material={palette.slate} position={[0, 0.28, 0]}>
+                <cylinderGeometry args={[0.025, 0.025, 0.52, 5]} />
+              </mesh>
+              <mesh material={palette.coralGlow} position={[0, 0.56, 0]}>
+                <sphereGeometry args={[0.075, 10, 10]} />
+              </mesh>
+            </group>
+          </group>
+        </group>
+
+        <group position={[0.66, CAP_TOP_Y, -0.12]}>
+          <group ref={nodesRef}>
+            {graphLeaves.map(([x, y, z, tone], i) => (
+              <mesh
+                key={i}
+                material={palette[tone]}
+                position={[x, y, z]}
+                rotation={[0.3 * i, 0.6 * i, 0.2]}
+              >
+                <boxGeometry args={[0.22, 0.22, 0.22]} />
+              </mesh>
+            ))}
+          </group>
         </group>
       </group>
     </group>
@@ -309,65 +336,87 @@ function RadarTreeDiorama({
 function GrowthTurbineDiorama({
   palette,
   speedRef,
+  explodedFactorRef,
 }: {
   palette: Palette;
   speedRef: React.MutableRefObject<number>;
+  explodedFactorRef: React.MutableRefObject<number>;
 }) {
   const rotorRef = useRef<THREE.Group>(null);
+  const layer0Ref = useRef<THREE.Group>(null);
+  const layer1Ref = useRef<THREE.Group>(null);
+  const layer2Ref = useRef<THREE.Group>(null);
+  const layer3Ref = useRef<THREE.Group>(null);
 
   useFrame((_, delta) => {
     if (rotorRef.current) {
       rotorRef.current.rotation.z -= Math.min(delta, 0.08) * 0.95 * speedRef.current;
     }
+    const ef = explodedFactorRef.current;
+    const layers = ISLAND_INSPECT_LAYERS[1];
+    if (layer0Ref.current) layer0Ref.current.position.y = layers[0].offsetY * ef;
+    if (layer1Ref.current) layer1Ref.current.position.y = layers[1].offsetY * ef;
+    if (layer2Ref.current) layer2Ref.current.position.y = layers[2].offsetY * ef;
+    if (layer3Ref.current) layer3Ref.current.position.y = layers[3].offsetY * ef;
   });
 
   return (
     <group>
-      <FloatingIslandBase radius={1.95} depth={2.05} seed={2} palette={palette} />
+      <group ref={layer0Ref}>
+        <FloatingIslandBase radius={1.95} depth={2.05} seed={2} palette={palette} />
+      </group>
 
-      {/* Stepped terrace plinth */}
-      <group position={[0, CAP_TOP_Y, 0]}>
-        <mesh material={palette.ivory} position={[0, 0.11, 0]}>
-          <cylinderGeometry args={[0.88, 1.0, 0.22, 8]} />
-        </mesh>
-        <mesh material={palette.mint} position={[-0.56, 0.28, 0.34]}>
-          <dodecahedronGeometry args={[0.2, 0]} />
-        </mesh>
-        <mesh material={palette.mint} position={[0.62, 0.26, -0.3]}>
-          <dodecahedronGeometry args={[0.18, 0]} />
-        </mesh>
-
-        {/* Turbine mast & nacelle */}
-        <mesh material={palette.ivory} position={[0, 1.18, 0]}>
-          <cylinderGeometry args={[0.09, 0.19, 2.0, 8]} />
-        </mesh>
-        <mesh material={palette.lavender} position={[0, 2.18, 0.08]} rotation={[Math.PI / 2, 0, 0]}>
-          <cylinderGeometry args={[0.14, 0.16, 0.44, 8]} />
-        </mesh>
-
-        {/* Spinning three-blade turbine */}
-        <group ref={rotorRef} position={[0, 2.18, 0.34]}>
-          <mesh material={palette.goldGlow} rotation={[Math.PI / 2, 0, 0]}>
-            <coneGeometry args={[0.13, 0.24, 8]} />
+      {/* Layer 1: Stepped terrace plinth & growth bars */}
+      <group ref={layer1Ref}>
+        <group position={[0, CAP_TOP_Y, 0]}>
+          <mesh material={palette.ivory} position={[0, 0.11, 0]}>
+            <cylinderGeometry args={[0.88, 1.0, 0.22, 8]} />
           </mesh>
-          {[0, 1, 2].map((i) => (
-            <group key={i} rotation={[0, 0, (i * Math.PI * 2) / 3]}>
-              <mesh material={palette.ivory} position={[0, 0.68, 0]} rotation={[0.12, 0.2, 0]}>
-                <boxGeometry args={[0.12, 1.24, 0.035]} />
-              </mesh>
-              <mesh material={palette.gold} position={[0, 1.22, 0]}>
-                <boxGeometry args={[0.09, 0.16, 0.04]} />
-              </mesh>
-            </group>
+          <mesh material={palette.mint} position={[-0.56, 0.28, 0.34]}>
+            <dodecahedronGeometry args={[0.2, 0]} />
+          </mesh>
+          <mesh material={palette.mint} position={[0.62, 0.26, -0.3]}>
+            <dodecahedronGeometry args={[0.18, 0]} />
+          </mesh>
+          {[0.22, 0.36, 0.52].map((h, i) => (
+            <mesh key={i} material={i === 2 ? palette.coral : palette.gold} position={[0.58 + i * 0.18, h / 2, 0.42]}>
+              <boxGeometry args={[0.14, h, 0.14]} />
+            </mesh>
           ))}
         </group>
+      </group>
 
-        {/* Growth bar planter steps */}
-        {[0.22, 0.36, 0.52].map((h, i) => (
-          <mesh key={i} material={i === 2 ? palette.coral : palette.gold} position={[0.58 + i * 0.18, h / 2, 0.42]}>
-            <boxGeometry args={[0.14, h, 0.14]} />
+      {/* Layer 2: Turbine mast & nacelle */}
+      <group ref={layer2Ref}>
+        <group position={[0, CAP_TOP_Y, 0]}>
+          <mesh material={palette.ivory} position={[0, 1.18, 0]}>
+            <cylinderGeometry args={[0.09, 0.19, 2.0, 8]} />
           </mesh>
-        ))}
+          <mesh material={palette.lavender} position={[0, 2.18, 0.08]} rotation={[Math.PI / 2, 0, 0]}>
+            <cylinderGeometry args={[0.14, 0.16, 0.44, 8]} />
+          </mesh>
+        </group>
+      </group>
+
+      {/* Layer 3: Spinning three-blade turbine */}
+      <group ref={layer3Ref}>
+        <group position={[0, CAP_TOP_Y, 0]}>
+          <group ref={rotorRef} position={[0, 2.18, 0.34]}>
+            <mesh material={palette.goldGlow} rotation={[Math.PI / 2, 0, 0]}>
+              <coneGeometry args={[0.13, 0.24, 8]} />
+            </mesh>
+            {[0, 1, 2].map((i) => (
+              <group key={i} rotation={[0, 0, (i * Math.PI * 2) / 3]}>
+                <mesh material={palette.ivory} position={[0, 0.68, 0]} rotation={[0.12, 0.2, 0]}>
+                  <boxGeometry args={[0.12, 1.24, 0.035]} />
+                </mesh>
+                <mesh material={palette.gold} position={[0, 1.22, 0]}>
+                  <boxGeometry args={[0.09, 0.16, 0.04]} />
+                </mesh>
+              </group>
+            ))}
+          </group>
+        </group>
       </group>
     </group>
   );
@@ -377,11 +426,16 @@ function GrowthTurbineDiorama({
 function LinkedPavilionsDiorama({
   palette,
   speedRef,
+  explodedFactorRef,
 }: {
   palette: Palette;
   speedRef: React.MutableRefObject<number>;
+  explodedFactorRef: React.MutableRefObject<number>;
 }) {
   const lanternRef = useRef<THREE.Mesh>(null);
+  const layer0Ref = useRef<THREE.Group>(null);
+  const layer1Ref = useRef<THREE.Group>(null);
+  const layer2Ref = useRef<THREE.Group>(null);
   const timeRef = useRef(0);
 
   const bridgeCurve = useMemo(() => {
@@ -404,6 +458,11 @@ function LinkedPavilionsDiorama({
       bridgeCurve.getPointAt(u, ptScratch);
       lanternRef.current.position.set(ptScratch.x, ptScratch.y + 0.2, ptScratch.z);
     }
+    const ef = explodedFactorRef.current;
+    const layers = ISLAND_INSPECT_LAYERS[2];
+    if (layer0Ref.current) layer0Ref.current.position.y = layers[0].offsetY * ef;
+    if (layer1Ref.current) layer1Ref.current.position.y = layers[1].offsetY * ef;
+    if (layer2Ref.current) layer2Ref.current.position.y = layers[2].offsetY * ef;
   });
 
   const renderPavilion = (x: number, roofMat: THREE.Material) => (
@@ -433,13 +492,19 @@ function LinkedPavilionsDiorama({
 
   return (
     <group>
-      <FloatingIslandBase radius={2.25} depth={2.15} seed={3} palette={palette} />
-      {renderPavilion(-0.98, palette.lavender)}
-      {renderPavilion(0.98, palette.mint)}
-      <mesh geometry={bridgeGeo} material={palette.ivory} />
-      <mesh ref={lanternRef} material={palette.goldGlow}>
-        <sphereGeometry args={[0.09, 10, 10]} />
-      </mesh>
+      <group ref={layer0Ref}>
+        <FloatingIslandBase radius={2.25} depth={2.15} seed={3} palette={palette} />
+      </group>
+      <group ref={layer1Ref}>
+        {renderPavilion(-0.98, palette.lavender)}
+        {renderPavilion(0.98, palette.mint)}
+      </group>
+      <group ref={layer2Ref}>
+        <mesh geometry={bridgeGeo} material={palette.ivory} />
+        <mesh ref={lanternRef} material={palette.goldGlow}>
+          <sphereGeometry args={[0.09, 10, 10]} />
+        </mesh>
+      </group>
     </group>
   );
 }
@@ -448,13 +513,18 @@ function LinkedPavilionsDiorama({
 function ClinicLoopDiorama({
   palette,
   speedRef,
+  explodedFactorRef,
 }: {
   palette: Palette;
   speedRef: React.MutableRefObject<number>;
+  explodedFactorRef: React.MutableRefObject<number>;
 }) {
   const walkerRef = useRef<THREE.Group>(null);
   const legLRef = useRef<THREE.Mesh>(null);
   const legRRef = useRef<THREE.Mesh>(null);
+  const layer0Ref = useRef<THREE.Group>(null);
+  const layer1Ref = useRef<THREE.Group>(null);
+  const layer2Ref = useRef<THREE.Group>(null);
   const timeRef = useRef(0);
 
   useFrame((_, rawDelta) => {
@@ -473,52 +543,61 @@ function ClinicLoopDiorama({
     const stride = Math.sin(t * 6.5) * 0.38;
     if (legLRef.current) legLRef.current.rotation.x = stride;
     if (legRRef.current) legRRef.current.rotation.x = -stride;
+
+    const ef = explodedFactorRef.current;
+    const layers = ISLAND_INSPECT_LAYERS[3];
+    if (layer0Ref.current) layer0Ref.current.position.y = layers[0].offsetY * ef;
+    if (layer1Ref.current) layer1Ref.current.position.y = layers[1].offsetY * ef;
+    if (layer2Ref.current) layer2Ref.current.position.y = layers[2].offsetY * ef;
   });
 
   return (
     <group>
-      <FloatingIslandBase radius={2.0} depth={2.0} seed={4} palette={palette} />
-
-      {/* Circular loop walkway slightly lifted to avoid z-fighting */}
-      <mesh
-        material={palette.ivory}
-        position={[0, CAP_TOP_Y + 0.03, 0]}
-        rotation={[Math.PI / 2, 0, 0]}
-      >
-        <torusGeometry args={[1.05, 0.14, 6, 24]} />
-      </mesh>
-
-      {/* Clinic center shelter */}
-      <group position={[0, CAP_TOP_Y, 0]}>
-        <mesh material={palette.ivory} position={[0, 0.32, 0]}>
-          <boxGeometry args={[0.88, 0.64, 0.72]} />
-        </mesh>
-        <mesh material={palette.mint} position={[0, 0.72, 0]} rotation={[0, Math.PI / 4, 0]}>
-          <coneGeometry args={[0.68, 0.36, 4]} />
-        </mesh>
-        {/* Coral clinic cross mark */}
-        <mesh material={palette.coral} position={[0, 0.38, 0.37]}>
-          <boxGeometry args={[0.24, 0.07, 0.03]} />
-        </mesh>
-        <mesh material={palette.coral} position={[0, 0.38, 0.37]}>
-          <boxGeometry args={[0.07, 0.24, 0.03]} />
-        </mesh>
+      <group ref={layer0Ref}>
+        <FloatingIslandBase radius={2.0} depth={2.0} seed={4} palette={palette} />
       </group>
 
-      {/* Articulated walking figure on loop */}
-      <group ref={walkerRef}>
-        <mesh ref={legLRef} material={palette.slate} position={[-0.055, 0.14, 0]}>
-          <boxGeometry args={[0.065, 0.26, 0.065]} />
+      {/* Layer 1: Clinic center shelter */}
+      <group ref={layer1Ref}>
+        <group position={[0, CAP_TOP_Y, 0]}>
+          <mesh material={palette.ivory} position={[0, 0.32, 0]}>
+            <boxGeometry args={[0.88, 0.64, 0.72]} />
+          </mesh>
+          <mesh material={palette.mint} position={[0, 0.72, 0]} rotation={[0, Math.PI / 4, 0]}>
+            <coneGeometry args={[0.68, 0.36, 4]} />
+          </mesh>
+          <mesh material={palette.coral} position={[0, 0.38, 0.37]}>
+            <boxGeometry args={[0.24, 0.07, 0.03]} />
+          </mesh>
+          <mesh material={palette.coral} position={[0, 0.38, 0.37]}>
+            <boxGeometry args={[0.07, 0.24, 0.03]} />
+          </mesh>
+        </group>
+      </group>
+
+      {/* Layer 2: Circular loop walkway + walking figure */}
+      <group ref={layer2Ref}>
+        <mesh
+          material={palette.ivory}
+          position={[0, CAP_TOP_Y + 0.03, 0]}
+          rotation={[Math.PI / 2, 0, 0]}
+        >
+          <torusGeometry args={[1.05, 0.14, 6, 24]} />
         </mesh>
-        <mesh ref={legRRef} material={palette.slate} position={[0.055, 0.14, 0]}>
-          <boxGeometry args={[0.065, 0.26, 0.065]} />
-        </mesh>
-        <mesh material={palette.coral} position={[0, 0.4, 0]}>
-          <capsuleGeometry args={[0.1, 0.18, 4, 8]} />
-        </mesh>
-        <mesh material={palette.ivory} position={[0, 0.64, 0]}>
-          <sphereGeometry args={[0.095, 10, 10]} />
-        </mesh>
+        <group ref={walkerRef}>
+          <mesh ref={legLRef} material={palette.slate} position={[-0.055, 0.14, 0]}>
+            <boxGeometry args={[0.065, 0.26, 0.065]} />
+          </mesh>
+          <mesh ref={legRRef} material={palette.slate} position={[0.055, 0.14, 0]}>
+            <boxGeometry args={[0.065, 0.26, 0.065]} />
+          </mesh>
+          <mesh material={palette.coral} position={[0, 0.4, 0]}>
+            <capsuleGeometry args={[0.1, 0.18, 4, 8]} />
+          </mesh>
+          <mesh material={palette.ivory} position={[0, 0.64, 0]}>
+            <sphereGeometry args={[0.095, 10, 10]} />
+          </mesh>
+        </group>
       </group>
     </group>
   );
@@ -528,14 +607,19 @@ function ClinicLoopDiorama({
 function MicroFactoryDiorama({
   palette,
   speedRef,
+  explodedFactorRef,
 }: {
   palette: Palette;
   speedRef: React.MutableRefObject<number>;
+  explodedFactorRef: React.MutableRefObject<number>;
 }) {
   const craneArmRef = useRef<THREE.Group>(null);
   const crateRef = useRef<THREE.Group>(null);
   const puff1Ref = useRef<THREE.Mesh>(null);
   const puff2Ref = useRef<THREE.Mesh>(null);
+  const layer0Ref = useRef<THREE.Group>(null);
+  const layer1Ref = useRef<THREE.Group>(null);
+  const layer2Ref = useRef<THREE.Group>(null);
   const timeRef = useRef(0);
 
   useFrame((_, rawDelta) => {
@@ -557,56 +641,63 @@ function MicroFactoryDiorama({
       puff2Ref.current.position.set(-0.88 + k * 0.18, CAP_TOP_Y + 1.15 + k * 0.9, -0.22);
       puff2Ref.current.scale.setScalar(0.7 + k * 0.6);
     }
+    const ef = explodedFactorRef.current;
+    const layers = ISLAND_INSPECT_LAYERS[4];
+    if (layer0Ref.current) layer0Ref.current.position.y = layers[0].offsetY * ef;
+    if (layer1Ref.current) layer1Ref.current.position.y = layers[1].offsetY * ef;
+    if (layer2Ref.current) layer2Ref.current.position.y = layers[2].offsetY * ef;
   });
 
   return (
     <group>
-      <FloatingIslandBase radius={2.1} depth={2.1} seed={5} palette={palette} />
-
-      {/* Sawtooth workshop */}
-      <group position={[-0.44, CAP_TOP_Y, 0.06]}>
-        <mesh material={palette.ivory} position={[0, 0.34, 0]}>
-          <boxGeometry args={[1.18, 0.68, 0.88]} />
-        </mesh>
-        {[-0.36, 0, 0.36].map((rx, i) => (
-          <mesh key={i} material={palette.lavender} position={[rx, 0.79, 0]} rotation={[0, 0, 0.4]}>
-            <boxGeometry args={[0.34, 0.28, 0.86]} />
-          </mesh>
-        ))}
-        {/* Brass chimney */}
-        <mesh material={palette.slate} position={[-0.44, 0.82, -0.28]}>
-          <cylinderGeometry args={[0.09, 0.12, 0.72, 6]} />
-        </mesh>
+      <group ref={layer0Ref}>
+        <FloatingIslandBase radius={2.1} depth={2.1} seed={5} palette={palette} />
       </group>
 
-      {/* Rising cloud puffs */}
-      <mesh ref={puff1Ref} material={palette.puff}>
-        <dodecahedronGeometry args={[0.14, 0]} />
-      </mesh>
-      <mesh ref={puff2Ref} material={palette.puff}>
-        <dodecahedronGeometry args={[0.12, 0]} />
-      </mesh>
+      {/* Layer 1: Sawtooth workshop + chimney */}
+      <group ref={layer1Ref}>
+        <group position={[-0.44, CAP_TOP_Y, 0.06]}>
+          <mesh material={palette.ivory} position={[0, 0.34, 0]}>
+            <boxGeometry args={[1.18, 0.68, 0.88]} />
+          </mesh>
+          {[-0.36, 0, 0.36].map((rx, i) => (
+            <mesh key={i} material={palette.lavender} position={[rx, 0.79, 0]} rotation={[0, 0, 0.4]}>
+              <boxGeometry args={[0.34, 0.28, 0.86]} />
+            </mesh>
+          ))}
+          <mesh material={palette.slate} position={[-0.44, 0.82, -0.28]}>
+            <cylinderGeometry args={[0.09, 0.12, 0.72, 6]} />
+          </mesh>
+        </group>
+      </group>
 
-      {/* Rotating tower crane */}
-      <group position={[0.78, CAP_TOP_Y, -0.14]}>
-        <mesh material={palette.gold} position={[0, 0.88, 0]}>
-          <boxGeometry args={[0.16, 1.76, 0.16]} />
+      {/* Layer 2: Rotating tower crane + cloud puffs */}
+      <group ref={layer2Ref}>
+        <mesh ref={puff1Ref} material={palette.puff}>
+          <dodecahedronGeometry args={[0.14, 0]} />
         </mesh>
-        <group ref={craneArmRef} position={[0, 1.72, 0]}>
-          <mesh material={palette.gold} position={[-0.36, 0, 0]}>
-            <boxGeometry args={[1.42, 0.1, 0.1]} />
+        <mesh ref={puff2Ref} material={palette.puff}>
+          <dodecahedronGeometry args={[0.12, 0]} />
+        </mesh>
+        <group position={[0.78, CAP_TOP_Y, -0.14]}>
+          <mesh material={palette.gold} position={[0, 0.88, 0]}>
+            <boxGeometry args={[0.16, 1.76, 0.16]} />
           </mesh>
-          <mesh material={palette.slate} position={[0.42, 0.06, 0]}>
-            <boxGeometry args={[0.26, 0.22, 0.18]} />
-          </mesh>
-          {/* Hanging cable & swaying crate */}
-          <group ref={crateRef} position={[-0.92, -0.05, 0]}>
-            <mesh material={palette.slate} position={[0, -0.36, 0]}>
-              <cylinderGeometry args={[0.015, 0.015, 0.72, 4]} />
+          <group ref={craneArmRef} position={[0, 1.72, 0]}>
+            <mesh material={palette.gold} position={[-0.36, 0, 0]}>
+              <boxGeometry args={[1.42, 0.1, 0.1]} />
             </mesh>
-            <mesh material={palette.coral} position={[0, -0.82, 0]}>
-              <boxGeometry args={[0.24, 0.24, 0.24]} />
+            <mesh material={palette.slate} position={[0.42, 0.06, 0]}>
+              <boxGeometry args={[0.26, 0.22, 0.18]} />
             </mesh>
+            <group ref={crateRef} position={[-0.92, -0.05, 0]}>
+              <mesh material={palette.slate} position={[0, -0.36, 0]}>
+                <cylinderGeometry args={[0.015, 0.015, 0.72, 4]} />
+              </mesh>
+              <mesh material={palette.coral} position={[0, -0.82, 0]}>
+                <boxGeometry args={[0.24, 0.24, 0.24]} />
+              </mesh>
+            </group>
           </group>
         </group>
       </group>
@@ -618,13 +709,18 @@ function MicroFactoryDiorama({
 function ObservatoryTowerDiorama({
   palette,
   speedRef,
+  explodedFactorRef,
 }: {
   palette: Palette;
   speedRef: React.MutableRefObject<number>;
+  explodedFactorRef: React.MutableRefObject<number>;
 }) {
   const domeRef = useRef<THREE.Group>(null);
   const ring1Ref = useRef<THREE.Mesh>(null);
   const ring2Ref = useRef<THREE.Mesh>(null);
+  const layer0Ref = useRef<THREE.Group>(null);
+  const layer1Ref = useRef<THREE.Group>(null);
+  const layer2Ref = useRef<THREE.Group>(null);
   const timeRef = useRef(0);
 
   useFrame((_, rawDelta) => {
@@ -643,50 +739,59 @@ function ObservatoryTowerDiorama({
       ring2Ref.current.position.y = CAP_TOP_Y + 2.55 + k * 0.9;
       ring2Ref.current.scale.setScalar(0.5 + k * 1.65);
     }
+    const ef = explodedFactorRef.current;
+    const layers = ISLAND_INSPECT_LAYERS[5];
+    if (layer0Ref.current) layer0Ref.current.position.y = layers[0].offsetY * ef;
+    if (layer1Ref.current) layer1Ref.current.position.y = layers[1].offsetY * ef;
+    if (layer2Ref.current) layer2Ref.current.position.y = layers[2].offsetY * ef;
   });
 
   return (
     <group>
-      <FloatingIslandBase radius={2.05} depth={2.35} seed={6} palette={palette} />
-
-      <group position={[0, CAP_TOP_Y, 0]}>
-        {/* Stepped ivory observatory tower */}
-        <mesh material={palette.ivory} position={[0, 0.42, 0]}>
-          <cylinderGeometry args={[0.62, 0.78, 0.84, 8]} />
-        </mesh>
-        <mesh material={palette.lavender} position={[0, 0.9, 0]}>
-          <cylinderGeometry args={[0.66, 0.66, 0.12, 8]} />
-        </mesh>
-        <mesh material={palette.ivory} position={[0, 1.24, 0]}>
-          <cylinderGeometry args={[0.52, 0.58, 0.56, 8]} />
-        </mesh>
-
-        {/* Rotating dome + telescope barrel */}
-        <group ref={domeRef} position={[0, 1.52, 0]}>
-          <mesh material={palette.glass}>
-            <sphereGeometry args={[0.52, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
-          </mesh>
-          <mesh material={palette.gold} position={[0, 0.24, 0.38]} rotation={[Math.PI * 0.32, 0, 0]}>
-            <cylinderGeometry args={[0.075, 0.095, 0.68, 8]} />
-          </mesh>
-        </group>
-
-        {/* Tall signal spire + golden beacon */}
-        <mesh material={palette.gold} position={[0, 2.22, 0]}>
-          <cylinderGeometry args={[0.025, 0.045, 0.72, 6]} />
-        </mesh>
-        <mesh material={palette.goldGlow} position={[0, 2.58, 0]}>
-          <sphereGeometry args={[0.11, 10, 10]} />
-        </mesh>
+      <group ref={layer0Ref}>
+        <FloatingIslandBase radius={2.05} depth={2.35} seed={6} palette={palette} />
       </group>
 
-      {/* Expanding signal rings */}
-      <mesh ref={ring1Ref} material={palette.ringGlow} rotation={[Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.26, 0.31, 20]} />
-      </mesh>
-      <mesh ref={ring2Ref} material={palette.ringGlow} rotation={[Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.26, 0.31, 20]} />
-      </mesh>
+      {/* Layer 1: Stepped ivory observatory tower */}
+      <group ref={layer1Ref}>
+        <group position={[0, CAP_TOP_Y, 0]}>
+          <mesh material={palette.ivory} position={[0, 0.42, 0]}>
+            <cylinderGeometry args={[0.62, 0.78, 0.84, 8]} />
+          </mesh>
+          <mesh material={palette.lavender} position={[0, 0.9, 0]}>
+            <cylinderGeometry args={[0.66, 0.66, 0.12, 8]} />
+          </mesh>
+          <mesh material={palette.ivory} position={[0, 1.24, 0]}>
+            <cylinderGeometry args={[0.52, 0.58, 0.56, 8]} />
+          </mesh>
+        </group>
+      </group>
+
+      {/* Layer 2: Rotating dome, beacon spire & signal rings */}
+      <group ref={layer2Ref}>
+        <group position={[0, CAP_TOP_Y, 0]}>
+          <group ref={domeRef} position={[0, 1.52, 0]}>
+            <mesh material={palette.glass}>
+              <sphereGeometry args={[0.52, 12, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
+            </mesh>
+            <mesh material={palette.gold} position={[0, 0.24, 0.38]} rotation={[Math.PI * 0.32, 0, 0]}>
+              <cylinderGeometry args={[0.075, 0.095, 0.68, 8]} />
+            </mesh>
+          </group>
+          <mesh material={palette.gold} position={[0, 2.22, 0]}>
+            <cylinderGeometry args={[0.025, 0.045, 0.72, 6]} />
+          </mesh>
+          <mesh material={palette.goldGlow} position={[0, 2.58, 0]}>
+            <sphereGeometry args={[0.11, 10, 10]} />
+          </mesh>
+        </group>
+        <mesh ref={ring1Ref} material={palette.ringGlow} rotation={[Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[0.26, 0.31, 20]} />
+        </mesh>
+        <mesh ref={ring2Ref} material={palette.ringGlow} rotation={[Math.PI / 2, 0, 0]}>
+          <ringGeometry args={[0.26, 0.31, 20]} />
+        </mesh>
+      </group>
     </group>
   );
 }
@@ -697,6 +802,7 @@ function BobbingIsland({
   highlightedIslandRef,
   hoveredIslandRef,
   unfoldedSetRef,
+  isInspected = false,
   revealAll = false,
   lucidMode = false,
   renderDiorama,
@@ -706,21 +812,32 @@ function BobbingIsland({
   highlightedIslandRef: React.MutableRefObject<number>;
   hoveredIslandRef?: React.MutableRefObject<number>;
   unfoldedSetRef: React.MutableRefObject<Set<number>>;
+  isInspected?: boolean;
   revealAll?: boolean;
   lucidMode?: boolean;
-  renderDiorama: (speedRef: React.MutableRefObject<number>) => React.ReactNode;
+  renderDiorama: (
+    speedRef: React.MutableRefObject<number>,
+    explodedFactorRef: React.MutableRefObject<number>
+  ) => React.ReactNode;
 }) {
   const groupRef = useRef<THREE.Group>(null);
+  const flipGroupRef = useRef<THREE.Group>(null);
   const dioramaWrapRef = useRef<THREE.Group>(null);
   const paperPlaneRef = useRef<THREE.Group>(null);
   const haloRef = useRef<THREE.Mesh>(null);
+  const labelGroupRefs = useRef<(THREE.Group | null)[]>([]);
   const speedRef = useRef<number>(1);
+  const explodedFactorRef = useRef<number>(0);
+  const explodedSpringRef = useRef<SpringState>({ value: 0, velocity: 0 });
+  const flipProgressRef = useRef<number>(0);
   const phaseTimeRef = useRef<number>(0);
   const unfoldStateRef = useRef<{ started: boolean; progress: number; age: number }>({
     started: false,
     progress: 0,
     age: 0,
   });
+
+  const inspectParts = ISLAND_INSPECT_LAYERS[index] ?? [];
 
   const haloMat = useMemo(
     () =>
@@ -764,17 +881,38 @@ function BobbingIsland({
     return g;
   }, []);
 
+  // Reusable connector LineSegments geometry for exploded view (zero allocation in render loop)
+  const { connectorLine, connectorGeo, connectorMat } = useMemo(() => {
+    const segCount = 1 + inspectParts.length;
+    const positions = new Float32Array(segCount * 6);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.LineBasicMaterial({
+      color: '#23283B',
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const obj = new THREE.LineSegments(geo, mat);
+    obj.visible = false;
+    obj.frustumCulled = false;
+    return { connectorLine: obj, connectorGeo: geo, connectorMat: mat };
+  }, [inspectParts.length]);
+
   useEffect(() => {
     haloMat.color.set(lucidMode ? (index % 2 === 0 ? '#7FD8BE' : '#A78BFA') : '#F5C86B');
-  }, [haloMat, index, lucidMode]);
+    connectorMat.color.set(lucidMode ? '#7FD8BE' : '#23283B');
+  }, [connectorMat, haloMat, index, lucidMode]);
 
   useEffect(() => {
     return () => {
       haloMat.dispose();
       planeMat.dispose();
       planeWingGeo.dispose();
+      connectorGeo.dispose();
+      connectorMat.dispose();
     };
-  }, [haloMat, planeMat, planeWingGeo]);
+  }, [connectorGeo, connectorMat, haloMat, planeMat, planeWingGeo]);
 
   useFrame((_, rawDelta) => {
     const delta = Math.min(rawDelta, 0.08);
@@ -785,15 +923,42 @@ function BobbingIsland({
     phaseTimeRef.current += delta * speedRef.current;
     const t = phaseTimeRef.current;
 
+    // 2. Island Exploded View spring (stiffness 260, damping 22)
+    const nextSpring = stepSpring(
+      explodedSpringRef.current,
+      isInspected ? 1 : 0,
+      EXPLODED_SPRING.stiffness,
+      EXPLODED_SPRING.damping,
+      delta
+    );
+    explodedSpringRef.current = nextSpring;
+    const ef = Math.max(0, nextSpring.value);
+    explodedFactorRef.current = ef;
+
+    // 4. Lucid Gravity Flip (z toward pi over 2.5s; revert on exit)
+    const flip = advanceGravityFlip(flipProgressRef.current, lucidMode, delta);
+    flipProgressRef.current = flip.progress;
+    if (flipGroupRef.current) {
+      flipGroupRef.current.rotation.z = flip.rotationZ;
+    }
+    if (index === 0) {
+      const nextGravity =
+        flip.progress >= 0.99 ? 'inverted' : flip.progress <= 0.01 ? 'normal' : 'flipping';
+      if (document.body.dataset.gravityFlip !== nextGravity) {
+        document.body.dataset.gravityFlip = nextGravity;
+      }
+    }
+
     const uState = unfoldStateRef.current;
     uState.age += delta;
-    if (!uState.started && (revealAll || isHighlighted || isHovered || (index === 0 && uState.age > 0.15))) {
+    if (!uState.started && (revealAll || isHighlighted || isHovered || isInspected || (index === 0 && uState.age > 0.15))) {
       uState.started = true;
       unfoldedSetRef.current.add(index);
       document.body.dataset.unfoldedIslands = String(unfoldedSetRef.current.size);
     }
     if (uState.started && uState.progress < 1) {
-      uState.progress = Math.min(1, uState.progress + delta / 1.15);
+      const unfoldDuration = isInspected ? 0.22 : 1.15;
+      uState.progress = Math.min(1, uState.progress + delta / unfoldDuration);
     }
     const unfoldPose = computeUnfoldPose(uState.progress);
 
@@ -817,19 +982,53 @@ function BobbingIsland({
       }
     }
 
+    // Update exploded connector lines and Html label anchor positions in-place (zero allocations)
+    const showExplodedHelpers = ef > 0.02 && uState.progress > 0.25;
+    connectorLine.visible = showExplodedHelpers;
+    if (showExplodedHelpers && inspectParts.length > 0) {
+      const attr = connectorGeo.getAttribute('position') as THREE.BufferAttribute;
+      const drawT = Math.min(1, ef);
+      const bottomY = inspectParts[0].offsetY * ef;
+      const topPart = inspectParts[inspectParts.length - 1];
+      const fullTopY = topPart.labelAnchor[1] + topPart.offsetY * ef;
+      const currentTopY = bottomY + (fullTopY - bottomY) * drawT;
+
+      // Vertical central spine
+      attr.setXYZ(0, 0, bottomY, 0);
+      attr.setXYZ(1, 0, currentTopY, 0);
+
+      for (let i = 0; i < inspectParts.length; i += 1) {
+        const part = inspectParts[i];
+        const py = part.labelAnchor[1] + part.offsetY * ef;
+        const px = part.labelAnchor[0] * drawT;
+        const pz = part.labelAnchor[2] * drawT;
+        attr.setXYZ(2 + i * 2, 0, py, 0);
+        attr.setXYZ(3 + i * 2, px, py, pz);
+
+        const labelGrp = labelGroupRefs.current[i];
+        if (labelGrp) {
+          labelGrp.position.set(part.labelAnchor[0], py, part.labelAnchor[2]);
+        }
+      }
+      attr.needsUpdate = true;
+      connectorMat.opacity = Math.min(0.88, ef * 0.88);
+    }
+
     if (groupRef.current) {
       groupRef.current.position.y =
         waypoint.position[1] + Math.sin(t * waypoint.bobSpeed + waypoint.phase) * waypoint.bobAmp;
       groupRef.current.rotation.z =
         Math.sin(t * waypoint.bobSpeed * 0.55 + waypoint.phase) * (isHighlighted ? 0.018 : 0.028);
 
-      const targetScale = isHovered ? 1.14 : isHighlighted ? 1.1 : 0.94;
+      const targetScale = isInspected ? 1.16 : isHovered ? 1.14 : isHighlighted ? 1.1 : 0.94;
       const nextScale = THREE.MathUtils.damp(groupRef.current.scale.x, targetScale, 4.2, delta);
       groupRef.current.scale.setScalar(nextScale);
     }
 
     if (haloRef.current) {
-      const targetOpacity = isHighlighted
+      const targetOpacity = isInspected
+        ? 0.68
+        : isHighlighted
         ? (lucidMode ? 0.72 : isHovered ? 0.58 : 0.42) + Math.sin(t * 2.2) * 0.08
         : isHovered
         ? 0.36
@@ -848,20 +1047,51 @@ function BobbingIsland({
       ref={groupRef}
       position={[waypoint.position[0], waypoint.position[1], waypoint.position[2]]}
     >
-      <group ref={dioramaWrapRef} visible={false}>
-        {renderDiorama(speedRef)}
+      <group ref={flipGroupRef}>
+        <group ref={dioramaWrapRef} visible={false}>
+          {renderDiorama(speedRef, explodedFactorRef)}
+        </group>
+        <group ref={paperPlaneRef} position={[0, 0.36, 0]}>
+          <mesh geometry={planeWingGeo} material={planeMat} />
+        </group>
+        <mesh
+          ref={haloRef}
+          material={haloMat}
+          position={[0, 0.27, 0]}
+          rotation={[Math.PI / 2, 0, 0]}
+        >
+          <ringGeometry args={[2.22, 2.42, 32]} />
+        </mesh>
+        <primitive object={connectorLine} />
       </group>
-      <group ref={paperPlaneRef} position={[0, 0.36, 0]}>
-        <mesh geometry={planeWingGeo} material={planeMat} />
-      </group>
-      <mesh
-        ref={haloRef}
-        material={haloMat}
-        position={[0, 0.27, 0]}
-        rotation={[Math.PI / 2, 0, 0]}
-      >
-        <ringGeometry args={[2.22, 2.42, 32]} />
-      </mesh>
+
+      {isInspected &&
+        inspectParts.map((part, layerIdx) => (
+          <group
+            key={part.label}
+            ref={(el) => {
+              labelGroupRefs.current[layerIdx] = el;
+            }}
+            position={[
+              part.labelAnchor[0],
+              part.labelAnchor[1] + part.offsetY,
+              part.labelAnchor[2],
+            ]}
+          >
+            <Html center zIndexRange={[14, 20]} style={{ pointerEvents: 'none' }}>
+              <span
+                data-testid={`inspect-label-${index}-${layerIdx}`}
+                className={`font-mono-label inline-block whitespace-nowrap rounded-md px-2 py-0.5 text-[10px] font-bold tracking-[0.08em] uppercase shadow-sm ring-1 transition-opacity duration-300 ${
+                  lucidMode
+                    ? 'bg-[#141A33]/92 text-[#7FD8BE] ring-[#7FD8BE]/35'
+                    : 'bg-[#FBFAF7]/92 text-[#23283B] ring-[#23283B]/18'
+                }`}
+              >
+                {part.label}
+              </span>
+            </Html>
+          </group>
+        ))}
     </group>
   );
 }
@@ -869,11 +1099,13 @@ function BobbingIsland({
 export function ArchipelagoIslands({
   highlightedIslandRef,
   hoveredIslandRef,
+  inspectedIslandIndex = null,
   revealAll = false,
   lucidMode = false,
 }: {
   highlightedIslandRef: React.MutableRefObject<number>;
   hoveredIslandRef?: React.MutableRefObject<number>;
+  inspectedIslandIndex?: number | null;
   revealAll?: boolean;
   lucidMode?: boolean;
 }) {
@@ -899,9 +1131,12 @@ export function ArchipelagoIslands({
         highlightedIslandRef={highlightedIslandRef}
         hoveredIslandRef={hoveredIslandRef}
         unfoldedSetRef={unfoldedSetRef}
+        isInspected={inspectedIslandIndex === 0}
         revealAll={revealAll}
         lucidMode={lucidMode}
-        renderDiorama={(speedRef) => <RadarTreeDiorama palette={palette} speedRef={speedRef} />}
+        renderDiorama={(speedRef, explodedFactorRef) => (
+          <RadarTreeDiorama palette={palette} speedRef={speedRef} explodedFactorRef={explodedFactorRef} />
+        )}
       />
       <BobbingIsland
         index={1}
@@ -909,9 +1144,12 @@ export function ArchipelagoIslands({
         highlightedIslandRef={highlightedIslandRef}
         hoveredIslandRef={hoveredIslandRef}
         unfoldedSetRef={unfoldedSetRef}
+        isInspected={inspectedIslandIndex === 1}
         revealAll={revealAll}
         lucidMode={lucidMode}
-        renderDiorama={(speedRef) => <GrowthTurbineDiorama palette={palette} speedRef={speedRef} />}
+        renderDiorama={(speedRef, explodedFactorRef) => (
+          <GrowthTurbineDiorama palette={palette} speedRef={speedRef} explodedFactorRef={explodedFactorRef} />
+        )}
       />
       <BobbingIsland
         index={2}
@@ -919,9 +1157,12 @@ export function ArchipelagoIslands({
         highlightedIslandRef={highlightedIslandRef}
         hoveredIslandRef={hoveredIslandRef}
         unfoldedSetRef={unfoldedSetRef}
+        isInspected={inspectedIslandIndex === 2}
         revealAll={revealAll}
         lucidMode={lucidMode}
-        renderDiorama={(speedRef) => <LinkedPavilionsDiorama palette={palette} speedRef={speedRef} />}
+        renderDiorama={(speedRef, explodedFactorRef) => (
+          <LinkedPavilionsDiorama palette={palette} speedRef={speedRef} explodedFactorRef={explodedFactorRef} />
+        )}
       />
       <BobbingIsland
         index={3}
@@ -929,9 +1170,12 @@ export function ArchipelagoIslands({
         highlightedIslandRef={highlightedIslandRef}
         hoveredIslandRef={hoveredIslandRef}
         unfoldedSetRef={unfoldedSetRef}
+        isInspected={inspectedIslandIndex === 3}
         revealAll={revealAll}
         lucidMode={lucidMode}
-        renderDiorama={(speedRef) => <ClinicLoopDiorama palette={palette} speedRef={speedRef} />}
+        renderDiorama={(speedRef, explodedFactorRef) => (
+          <ClinicLoopDiorama palette={palette} speedRef={speedRef} explodedFactorRef={explodedFactorRef} />
+        )}
       />
       <BobbingIsland
         index={4}
@@ -939,9 +1183,12 @@ export function ArchipelagoIslands({
         highlightedIslandRef={highlightedIslandRef}
         hoveredIslandRef={hoveredIslandRef}
         unfoldedSetRef={unfoldedSetRef}
+        isInspected={inspectedIslandIndex === 4}
         revealAll={revealAll}
         lucidMode={lucidMode}
-        renderDiorama={(speedRef) => <MicroFactoryDiorama palette={palette} speedRef={speedRef} />}
+        renderDiorama={(speedRef, explodedFactorRef) => (
+          <MicroFactoryDiorama palette={palette} speedRef={speedRef} explodedFactorRef={explodedFactorRef} />
+        )}
       />
       <BobbingIsland
         index={5}
@@ -949,9 +1196,12 @@ export function ArchipelagoIslands({
         highlightedIslandRef={highlightedIslandRef}
         hoveredIslandRef={hoveredIslandRef}
         unfoldedSetRef={unfoldedSetRef}
+        isInspected={inspectedIslandIndex === 5}
         revealAll={revealAll}
         lucidMode={lucidMode}
-        renderDiorama={(speedRef) => <ObservatoryTowerDiorama palette={palette} speedRef={speedRef} />}
+        renderDiorama={(speedRef, explodedFactorRef) => (
+          <ObservatoryTowerDiorama palette={palette} speedRef={speedRef} explodedFactorRef={explodedFactorRef} />
+        )}
       />
     </group>
   );

@@ -25,7 +25,7 @@ function renderOfferLabel(offer: OfferDefinition) {
   if (!offer.detail) return offer.title;
   return (
     <>
-      {offer.title} — {renderOfferDetail(offer.detail)}
+      {offer.title}: {renderOfferDetail(offer.detail)}
     </>
   );
 }
@@ -44,21 +44,23 @@ export function OffersSection({ onSelectOffer }: OffersSectionProps) {
         <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
             <MaskedReveal delay={0.08}>
-              <p className="font-mono-label text-[11px] tracking-[0.16em] text-[#23283B]/74">
-                Ways to work together
+              <p data-lucid-scope="ink" className="font-mono-label text-[11px] tracking-[0.16em] text-[#23283B]/74">
+                Engagements
               </p>
             </MaskedReveal>
             <h2
               id="heading-offers"
+              data-lucid-scope="ink"
               className="font-display mt-3 text-[clamp(1.8rem,3.2vw,2.75rem)] font-bold leading-[1.1] tracking-[-0.03em] text-[#23283B]"
             >
               <MaskedReveal delay={0} splitLines weightShift maxWordsPerLine={2}>
-                Focused engagements
+                Scoped engagements.
               </MaskedReveal>
             </h2>
           </div>
           <p
             data-testid="offers-pricing-line"
+            data-lucid-scope="ink"
             className="font-mono-label text-sm font-bold tracking-[0.06em] text-[#23283B]/78"
           >
             {OFFERS_PRICING_LINE}
@@ -109,7 +111,7 @@ export function OffersSection({ onSelectOffer }: OffersSectionProps) {
                     <p className="mt-1 text-base font-semibold leading-snug text-[#23283B]">
                       {offer.title}
                       {offer.detail ? (
-                        <span className="font-normal text-[#23283B]/74"> — {offer.detail}</span>
+                        <span className="font-normal text-[#23283B]/74">: {offer.detail}</span>
                       ) : null}
                     </p>
                   </div>

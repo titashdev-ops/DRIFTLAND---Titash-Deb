@@ -342,16 +342,16 @@ export function ActOperator({
       <div id="operator-story" className="mx-auto mt-20 max-w-[1280px] scroll-mt-24 px-5 sm:mt-28 sm:px-8">
         <div className="grid gap-10 lg:grid-cols-12 lg:gap-12">
           <div className="lg:col-span-4">
-            <p className="font-mono-label text-[11px] tracking-[0.14em] text-[#23283B]/74">
+            <p data-lucid-scope="ink" className="font-mono-label text-[11px] tracking-[0.14em] text-[#23283B]/74">
               Origin note
             </p>
-            <h2 className="font-display mt-3 text-2xl font-bold leading-snug tracking-[-0.025em] text-[#23283B] sm:text-3xl">
+            <h2 data-lucid-scope="ink" className="font-display mt-3 text-2xl font-bold leading-snug tracking-[-0.025em] text-[#23283B] sm:text-3xl">
               <MaskedReveal splitLines weightShift maxWordsPerLine={2}>
                 Making hidden work visible.
               </MaskedReveal>
             </h2>
             <MaskedReveal delay={0.1} className="mt-4">
-              <p className="text-sm leading-relaxed text-[#23283B]/72">
+              <p data-lucid-scope="ink" className="text-sm leading-relaxed text-[#23283B]/72">
                 Mahatma Gandhi University · Firstsource · Concentrix · Autodesk desk · Independent
               </p>
             </MaskedReveal>
@@ -374,16 +374,16 @@ export function ActOperator({
       <div className="mx-auto mt-24 max-w-[1280px] px-5 sm:mt-32 sm:px-8">
         <div className="flex flex-col justify-between gap-4 border-b border-[#23283B]/10 pb-6 sm:flex-row sm:items-end">
           <div>
-            <p className="font-mono-label text-[11px] tracking-[0.14em] text-[#23283B]/74">
+            <p data-lucid-scope="ink" className="font-mono-label text-[11px] tracking-[0.14em] text-[#23283B]/74">
               Chronological waypoints
             </p>
-            <h3 className="font-display mt-2 text-xl font-bold tracking-[-0.02em] text-[#23283B] sm:text-2xl">
+            <h3 data-lucid-scope="ink" className="font-display mt-2 text-xl font-bold tracking-[-0.02em] text-[#23283B] sm:text-2xl">
               <MaskedReveal splitLines weightShift>
                 2012 to 2026
               </MaskedReveal>
             </h3>
           </div>
-          <p className="font-mono-label text-[11px] text-[#23283B]/72">
+          <p data-lucid-scope="ink" className="font-mono-label text-[11px] text-[#23283B]/72">
             Ten entries · 2012–2026
           </p>
         </div>
@@ -439,12 +439,13 @@ export function ActOperator({
         </div>
 
         <div className="mt-20 flex flex-wrap items-center justify-between gap-4 border-t border-[#23283B]/10 pt-8 lg:mt-24">
-          <p className="text-sm text-[#23283B]/72">
+          <p data-lucid-scope="ink" className="text-sm text-[#23283B]/72">
             Next: Act II, The Builder.
           </p>
           <button
             type="button"
             data-motion-tier="micro"
+            data-lucid-scope="ink"
             onClick={() => onNavigate('builder')}
             className="motion-link gap-2 pb-0.5 text-sm font-medium text-[#23283B] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#23283B]"
           >

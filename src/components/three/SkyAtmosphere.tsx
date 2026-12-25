@@ -2,9 +2,11 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { computeCloudStretch } from '../../utils/motionSystem';
-
+import { driftAudio } from '../../utils/audio';
 import {
   WEATHER_PALETTES,
+  advanceGravityFlip,
+  computeAudioDustScale,
   weatherCrossfadeAlpha,
   type WeatherPalette,
 } from '../../utils/cinematics';
@@ -181,7 +183,7 @@ const RAY_FRAGMENT_SHADER = `
 `;
 
 /**
- * Faked horizon god-rays using 3 additive gradient planes — zero volumetrics.
+ * Faked horizon god-rays using 3 additive gradient planes, zero volumetrics.
  */
 export function HorizonGodRays({
   weatherPalette = WEATHER_PALETTES.operator,
@@ -343,6 +345,112 @@ export function CloudSprites({
   );
 }
 
+interface CorridorGateSpec {
+  id: string;
+  position: [number, number, number];
+  rotation: [number, number, number];
+  radius: number;
+}
+
+const CORRIDOR_GATES: readonly CorridorGateSpec[] = [
+  { id: 'operator->builder', position: [0.0, 13.8, 5.2], rotation: [Math.PI * 0.32, 0, 0], radius: 4.8 },
+  { id: 'builder->systems', position: [0.2, -18.5, 5.4], rotation: [Math.PI * 0.36, 0, 0], radius: 5.0 },
+  { id: 'systems->lab', position: [0.0, -13.2, 16.0], rotation: [0.18, 0, 0], radius: 5.6 },
+  { id: 'lab->credits', position: [0.0, -5.8, 26.8], rotation: [0.12, 0, 0], radius: 6.8 },
+];
+
+const GATE_PUFF_COUNT = 12;
+
+/**
+ * Soft torus cloud-sprite corridor rings placed along the four act boundaries.
+ * Camera glides through each ring on descent; active boundary gate gently blooms and expands.
+ */
+export function CloudCorridorGates({
+  activeBoundary,
+}: {
+  activeBoundary: string | null;
+}) {
+  const ringRefs = useRef<(THREE.Group | null)[]>([]);
+  const pulseRefs = useRef<number[]>([0, 0, 0, 0]);
+  const texture = useMemo(() => createCloudTexture(), []);
+
+  const gateMaterials = useMemo(
+    () =>
+      CORRIDOR_GATES.map(
+        () =>
+          new THREE.SpriteMaterial({
+            map: texture,
+            transparent: true,
+            opacity: 0.28,
+            depthWrite: false,
+          })
+      ),
+    [texture]
+  );
+
+  useEffect(() => {
+    return () => {
+      gateMaterials.forEach((m) => m.dispose());
+      texture.dispose();
+    };
+  }, [gateMaterials, texture]);
+
+  useFrame(({ clock }, rawDelta) => {
+    const dt = Math.min(rawDelta, 0.08);
+    const t = clock.getElapsedTime();
+    for (let g = 0; g < CORRIDOR_GATES.length; g += 1) {
+      const gateSpec = CORRIDOR_GATES[g];
+      const group = ringRefs.current[g];
+      const mat = gateMaterials[g];
+      const isActive = activeBoundary === gateSpec.id;
+      const targetPulse = isActive ? 1 : 0;
+      pulseRefs.current[g] = THREE.MathUtils.damp(pulseRefs.current[g], targetPulse, 6.2, dt);
+      const pulse = pulseRefs.current[g];
+
+      if (group) {
+        group.rotation.z = t * (0.08 + g * 0.015);
+        group.scale.setScalar(1 + pulse * 0.14);
+      }
+      if (mat) {
+        mat.opacity = 0.26 + pulse * 0.48;
+      }
+    }
+  });
+
+  const angles = useMemo(
+    () => Array.from({ length: GATE_PUFF_COUNT }, (_, i) => (i / GATE_PUFF_COUNT) * Math.PI * 2),
+    []
+  );
+
+  return (
+    <group name="cloud-corridor-gates">
+      {CORRIDOR_GATES.map((gate, gateIdx) => (
+        <group
+          key={gate.id}
+          ref={(el) => {
+            ringRefs.current[gateIdx] = el;
+          }}
+          position={gate.position}
+          rotation={gate.rotation}
+        >
+          {angles.map((ang, puffIdx) => (
+            <sprite
+              key={puffIdx}
+              material={gateMaterials[gateIdx]}
+              position={[
+                Math.cos(ang) * gate.radius,
+                Math.sin(ang) * gate.radius,
+                Math.sin(ang * 2) * 0.65,
+              ]}
+              scale={[5.2, 2.9, 1]}
+            />
+          ))}
+        </group>
+      ))}
+    </group>
+  );
+}
+
 const DUST_COUNT = 140;
 const _dustDummy = new THREE.Object3D();
 
@@ -356,8 +464,17 @@ interface DustParticle {
   phase: number;
 }
 
-export function GoldDust() {
+export function GoldDust({
+  lucidMode = false,
+  soundEnabled = false,
+}: {
+  lucidMode?: boolean;
+  soundEnabled?: boolean;
+}) {
   const meshRef = useRef<THREE.InstancedMesh>(null);
+  const flipProgressRef = useRef(0);
+  const upwardTravelRef = useRef(0);
+  const audioSmoothRef = useRef(0);
 
   const particles = useMemo<DustParticle[]>(() => {
     const list: DustParticle[] = [];
@@ -396,17 +513,38 @@ export function GoldDust() {
     mesh.computeBoundingSphere();
   }, [particles]);
 
-  useFrame(({ clock }) => {
+  useFrame(({ clock }, rawDelta) => {
     const mesh = meshRef.current;
     if (!mesh) return;
+    const dt = Math.min(rawDelta, 0.08);
     const t = clock.getElapsedTime();
+
+    const flip = advanceGravityFlip(flipProgressRef.current, lucidMode, dt);
+    flipProgressRef.current = flip.progress;
+    const upwardBlend = flip.dustBlend;
+    if (upwardBlend > 0.005) {
+      upwardTravelRef.current = (upwardTravelRef.current + dt * 2.1 * upwardBlend) % 42;
+    }
+
+    const rawAmp = soundEnabled ? driftAudio.getAmplitude() : 0;
+    audioSmoothRef.current = THREE.MathUtils.damp(audioSmoothRef.current, rawAmp, 12, dt);
+    const soundScale = computeAudioDustScale(audioSmoothRef.current, soundEnabled);
+
+    const minY = -26;
+    const spanY = 42;
+
     for (let i = 0; i < DUST_COUNT; i += 1) {
       const p = particles[i];
-      const yOffset = Math.sin(t * p.speed + p.phase) * 0.95;
+      const bobOffset = Math.sin(t * p.speed + p.phase) * 0.95;
+      const wrappedUpY =
+        minY + ((((p.y - minY + upwardTravelRef.current * (0.75 + p.speed)) % spanY) + spanY) % spanY);
+      const yPos = THREE.MathUtils.lerp(p.y + bobOffset, wrappedUpY + bobOffset * 0.25, upwardBlend);
       const xOffset = Math.cos(t * p.speed * 0.7 + p.phase) * p.drift;
-      _dustDummy.position.set(p.x + xOffset, p.y + yOffset, p.z);
+      _dustDummy.position.set(p.x + xOffset, yPos, p.z);
       _dustDummy.rotation.set(t * 0.5 + p.phase, t * 0.4, 0);
-      _dustDummy.scale.setScalar(p.scale * (0.85 + Math.sin(t * 1.4 + p.phase) * 0.2));
+      _dustDummy.scale.setScalar(
+        p.scale * (0.85 + Math.sin(t * 1.4 + p.phase) * 0.2) * soundScale
+      );
       _dustDummy.updateMatrix();
       mesh.setMatrixAt(i, _dustDummy.matrix);
     }
